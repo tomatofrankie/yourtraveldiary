@@ -1,4 +1,9 @@
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  updateProfile,
+} from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 
@@ -147,4 +152,24 @@ export async function createAccountWithIdentifier(identifier: string, password: 
 export async function signInWithIdentifier(identifier: string, password: string) {
   const email = await resolveIdentifierToEmail(identifier);
   return signInWithEmailAndPassword(auth, email, password);
+}
+
+export async function sendPasswordResetForIdentifier(identifier: string) {
+  const trimmed = identifier.trim();
+
+  if (!trimmed) {
+    throw createAuthError('auth/missing-identifier', 'Please enter your email or username.');
+  }
+
+  const email = await resolveIdentifierToEmail(trimmed);
+  const isSyntheticUsernameEmail = email.endsWith(`@${USERNAME_EMAIL_DOMAIN}`);
+
+  if (isSyntheticUsernameEmail) {
+    throw createAuthError(
+      'auth/no-email-linked',
+      'This account was created with a username and does not have a real email address set for password resets. Please create an account with an email address or contact support.'
+    );
+  }
+
+  return sendPasswordResetEmail(auth, email);
 }

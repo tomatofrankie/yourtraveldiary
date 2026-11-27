@@ -84,7 +84,7 @@ function AppFooter() {
           <div className="flex gap-3 flex-shrink-0">
             <button onClick={() => setModal('privacy')} className="hover:text-gray-600">{t('Privacy')}</button>
             <button onClick={() => setModal('terms')} className="hover:text-gray-600">{t('Terms')}</button>
-            <a href='https://www.threads.com/totototomato17' target="_blank" className="hover:text-gray-600 cursor-pointer">{t('Support')}</a>
+            <a href='https://www.threads.com/your_simple_travel_diary' target="_blank" className="hover:text-gray-600 cursor-pointer">{t('Support')}</a>
           </div>
         </div>
       </footer>
@@ -109,6 +109,7 @@ function AppFooter() {
 
 export function App() {
   const { t } = useTranslation();
+  const currentUserLabel = auth.currentUser?.displayName || auth.currentUser?.email || '';
   const [loggedIn, setLoggedIn] = useState<boolean>(isAuthenticated());
   const [authReady, setAuthReady] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>('home');
@@ -120,6 +121,8 @@ export function App() {
   const [showPastTrips, setShowPastTrips] = useState(false);
   const [sharingTrip, setSharingTrip] = useState<Trip | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileMenuRendered, setMobileMenuRendered] = useState(false);
+  const [mobileMenuVisible, setMobileMenuVisible] = useState(false);
   const [showImportExport, setShowImportExport] = useState(false);
   const [showSettingsDropdown, setShowSettingsDropdown] = useState(false);
   const [showLangPicker, setShowLangPicker] = useState(false);
@@ -227,6 +230,8 @@ export function App() {
     };
   }, []);
 
+  const currentTrip = trips.find(t => t.id === currentTripId) || null;
+
   // Auto-sync when app comes back to focus
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -247,12 +252,13 @@ export function App() {
       if (savedTripId) setCurrentTripId(savedTripId);
       setAuthReady(true);
 
-      // Background sync
+      // Initial login sync should refresh the full trip list so new trips created on
+      // another device are visible even when the user currently has an old trip selected.
       if (isSyncingRef.current) return;
       isSyncingRef.current = true;
       setSyncing(true);
       try {
-        await syncFromFirestore();
+        await syncFromFirestore(undefined, true);
         loadTrips();
         lastSyncTimeRef.current = Date.now();
       } finally {
@@ -265,22 +271,28 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const handleVisibilityChange = async () => {
-      if (document.visibilityState === 'visible' && !isSyncingRef.current && auth.currentUser) {
-        isSyncingRef.current = true;
-        setSyncing(true);
-        try {
-          await syncFromFirestore();
-          loadTrips();
-        } finally {
-          setSyncing(false);
-          isSyncingRef.current = false;
-        }
+    const handleForegroundSync = async () => {
+      if (document.visibilityState !== 'visible' || isSyncingRef.current || !auth.currentUser) return;
+
+      isSyncingRef.current = true;
+      setSyncing(true);
+      try {
+        await syncFromFirestore(undefined, true);
+        loadTrips();
+        lastSyncTimeRef.current = Date.now();
+      } finally {
+        setSyncing(false);
+        isSyncingRef.current = false;
       }
     };
 
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('visibilitychange', handleForegroundSync);
+    window.addEventListener('focus', handleForegroundSync);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleForegroundSync);
+      window.removeEventListener('focus', handleForegroundSync);
+    };
   }, []);
 
   const loadTrips = () => {
@@ -471,11 +483,26 @@ export function App() {
     setNewTripCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() });
   };
 
-  const selectTrip = (tripId: string) => {
+  const selectTrip = async (tripId: string) => {
+    if (!tripId) return;
+
     setCurrentTripId(tripId);
     tripStorage.setCurrent(tripId);
     setShowTripSelector(false);
     setShowPastTrips(false);
+
+    if (isSyncingRef.current || !auth.currentUser) return;
+
+    isSyncingRef.current = true;
+    setSyncing(true);
+    try {
+      await syncFromFirestore(tripId, false);
+      loadTrips();
+      lastSyncTimeRef.current = Date.now();
+    } finally {
+      setSyncing(false);
+      isSyncingRef.current = false;
+    }
   };
 
   const deleteTrip = (tripId: string) => {
@@ -520,13 +547,11 @@ export function App() {
     }
   };
 
-  const currentTrip = trips.find(t => t.id === currentTripId) || null;
-
-  // Show trips in chronological order (earliest start date first)
+  // Show trips in reverse chronological order (newest first, oldest last)
   const sortedTrips = [...trips].sort((a, b) => {
-    const aDate = a.startDate || '9999-12-31';
-    const bDate = b.startDate || '9999-12-31';
-    return aDate.localeCompare(bDate);
+    const aDate = a.startDate || '0000-01-01';
+    const bDate = b.startDate || '0000-01-01';
+    return bDate.localeCompare(aDate);
   });
 
   // Export current trip data
@@ -819,8 +844,9 @@ export function App() {
     reader.onload = async (e) => {
       setImportingExcel(true);
       try {
-        const xlsx = await import('xlsx');
-        const wb = xlsx.read(e.target?.result, { type: 'array', cellDates: true });
+        const XLSXModule = await import('xlsx');
+        const XLSX = XLSXModule.default || XLSXModule;
+        const wb = XLSX.read(e.target?.result, { type: 'array', cellDates: true });
 
         // Extract all sheets as plain text for AI
         // Convert Excel numeric times (decimals) to HH:MM strings
@@ -838,12 +864,15 @@ export function App() {
 
         const sheetsText = wb.SheetNames.map(name => {
           const rows: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true });
-          const text = rows.map(r => r.map((cell: any) => {
+          // Filter out completely empty rows and limit to 50 rows per sheet to avoid API token limits
+          const nonEmptyRows = rows.filter((r: any[]) => r.some(cell => cell !== null && cell !== undefined && cell !== ''));
+          const limitedRows = nonEmptyRows.slice(0, 200);
+          const text = limitedRows.map(r => r.map((cell: any) => {
             // Convert numeric time decimals to readable HH:MM
             if (typeof cell === 'number' && cell >= 0 && cell < 1) return excelTimeToStr(cell);
             return cell;
           }).join(' | ')).join('\n');
-          return `Sheet "${name}":\n${text}`;
+          return `Sheet "${name}" (${limitedRows.length} rows):\n${text}`;
         }).join('\n\n');
 
         const prompt = `You are a travel data parser. The user has uploaded an Excel file for their trip "${currentTrip.name}" (${currentTrip.startDate} to ${currentTrip.endDate}).
@@ -872,9 +901,9 @@ Return ONLY this JSON, no markdown, no explanation:
 
         const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
         
-        // Create abort controller for timeout (30 seconds for mobile)
+        // Create abort controller for timeout (60 seconds for large files)
         const abortController = new AbortController();
-        const timeoutId = setTimeout(() => abortController.abort(), 30000);
+        const timeoutId = setTimeout(() => abortController.abort(), 60000);
         
         const res = isDev
           ? await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -899,9 +928,70 @@ Return ONLY this JSON, no markdown, no explanation:
         const data = await res.json();
         const reply = data.choices?.[0]?.message?.content ?? '';
 
-        const jsonMatch = reply.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) throw new Error('No JSON in response');
-        const parsed = JSON.parse(jsonMatch[0]);
+        // Better JSON extraction - look for the most complete JSON object
+        let jsonMatch = reply.match(/\{[\s\S]*\}/);
+        
+        // If no match, try to find JSON with closing braces
+        if (!jsonMatch) {
+          // Try to extract starting from first { and find the last valid }
+          const startIdx = reply.indexOf('{');
+          if (startIdx === -1) {
+            throw new Error('No JSON found in response. AI response: ' + reply.substring(0, 200));
+          }
+          
+          // Find the closing brace
+          let braceCount = 0;
+          let endIdx = -1;
+          for (let i = startIdx; i < reply.length; i++) {
+            if (reply[i] === '{') braceCount++;
+            if (reply[i] === '}') {
+              braceCount--;
+              if (braceCount === 0) {
+                endIdx = i;
+                break;
+              }
+            }
+          }
+          
+          if (endIdx === -1) {
+            throw new Error('Incomplete JSON in response. The file may be too large. Please try with a smaller file.');
+          }
+          
+          jsonMatch = reply.substring(startIdx, endIdx + 1);
+        } else {
+          jsonMatch = jsonMatch[0];
+        }
+        
+        let parsed;
+        try {
+          parsed = JSON.parse(jsonMatch);
+        } catch (parseErr: any) {
+          // Try to auto-complete incomplete JSON
+          console.warn('JSON parse error, attempting to auto-complete:', parseErr.message);
+          try {
+            // Count braces to see what's missing
+            let open = (jsonMatch.match(/\{/g) || []).length;
+            let close = (jsonMatch.match(/\}/g) || []).length;
+            let brackets = (jsonMatch.match(/\[/g) || []).length;
+            let closeBrackets = (jsonMatch.match(/\]/g) || []).length;
+            
+            // Add missing closing brackets and braces
+            let completed = jsonMatch;
+            while (brackets > closeBrackets) {
+              completed += ']';
+              closeBrackets++;
+            }
+            while (open > close) {
+              completed += '}';
+              close++;
+            }
+            
+            parsed = JSON.parse(completed);
+            console.log('Successfully recovered JSON by auto-completing');
+          } catch (secondErr) {
+            throw new Error('Failed to parse JSON even after auto-complete: ' + secondErr);
+          }
+        }
 
         let count = 0;
         (parsed.schedules || []).forEach((s: any) => {
@@ -941,7 +1031,9 @@ Return ONLY this JSON, no markdown, no explanation:
         if (err.name === 'AbortError') {
           errorMsg = 'Request timed out. Please check your internet connection and try again.';
         } else if (err.message?.includes('JSON')) {
-          errorMsg = 'Could not parse AI response. The file format may not be recognized.';
+          errorMsg = err.message;
+        } else if (err.message?.includes('Incomplete')) {
+          errorMsg = err.message;
         } else if (err.message?.includes('API error')) {
           errorMsg = 'API error. Please ensure your Groq API key is valid and check your network.';
         } else if (err.message) {
@@ -960,8 +1052,11 @@ Return ONLY this JSON, no markdown, no explanation:
     isSyncingRef.current = true;
     setSyncing(true);
     try {
-      await syncFromFirestore();
+      // Manual sync must refresh all trips so a newly created trip on another device
+      // appears even if the current local trip selection is still pointing to an older trip.
+      await syncFromFirestore(undefined, true);
       loadTrips();
+      lastSyncTimeRef.current = Date.now();
     } finally {
       setSyncing(false);
       isSyncingRef.current = false;
@@ -1019,6 +1114,20 @@ Return ONLY this JSON, no markdown, no explanation:
     setShowChangePassword(false);
   };
 
+  useEffect(() => {
+    let timeoutId: ReturnType<typeof setTimeout>;
+
+    if (mobileMenuOpen) {
+      setMobileMenuRendered(true);
+      timeoutId = setTimeout(() => setMobileMenuVisible(true), 20);
+    } else {
+      setMobileMenuVisible(false);
+      timeoutId = setTimeout(() => setMobileMenuRendered(false), 300);
+    }
+
+    return () => clearTimeout(timeoutId);
+  }, [mobileMenuOpen]);
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-purple-100 flex items-center justify-center p-4">
@@ -1059,6 +1168,11 @@ Return ONLY this JSON, no markdown, no explanation:
 
             {/* Actions - Desktop */}
             <div className="hidden sm:flex items-center gap-1 sm:gap-2">
+              <div className="text-right leading-tight max-w-[220px]">
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{t('Welcome')}</p>
+                <p className="text-sm font-semibold text-gray-800 truncate">{currentUserLabel}</p>
+              </div>
+
               {/* Settings Dropdown (Logout + Sync + Share) */}
               <div className="relative" ref={settingsDropdownRef}>
                 <button
@@ -1185,7 +1299,7 @@ Return ONLY this JSON, no markdown, no explanation:
               <input 
                 ref={excelInputRef} 
                 type="file" 
-                accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                 onChange={handleImportExcel} 
                 className="hidden" 
                 style={{ display: 'none' }}
@@ -1221,7 +1335,7 @@ Return ONLY this JSON, no markdown, no explanation:
                           {showPastTrips ? 'Past Trips' : 'Upcoming Trips'}
                         </p>
                       </div>
-                       <div className="max-h-64 overflow-y-auto">
+                       <div className="max-h-[12rem] overflow-y-auto">
                          {tripsToShow.map(trip => (
                            <div
                              key={trip.id}
@@ -1350,15 +1464,19 @@ Return ONLY this JSON, no markdown, no explanation:
       </header>
 
       {/* Mobile Sidebar - fixed overlay, outside header so no ref conflicts */}
-      {mobileMenuOpen && (
+      {mobileMenuRendered && (
         <div className="fixed inset-0 z-50 sm:hidden flex">
           {/* Backdrop */}
-          <div className="absolute inset-0 bg-black/50" onClick={() => setMobileMenuOpen(false)} />
+          <div
+            className={`absolute inset-0 bg-black/50 transition-opacity duration-300 ease-out ${mobileMenuVisible ? 'opacity-100' : 'opacity-0'}`}
+            onClick={() => setMobileMenuOpen(false)}
+          />
 
           {/* Sidebar panel */}
-          <div className="relative w-72 max-w-[85vw] bg-white h-full flex flex-col shadow-2xl ml-auto">
-
-            {/* Sidebar header */}
+          <div
+            ref={mobileMenuRef}
+            className={`relative w-72 max-w-[85vw] bg-white h-full flex flex-col shadow-2xl ml-auto transition-transform duration-300 ease-out ${mobileMenuVisible ? 'translate-x-0' : 'translate-x-full'}`}
+          >
             <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-r from-purple-500 to-purple-600">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 bg-white/20 rounded-lg flex items-center justify-center">
@@ -1374,8 +1492,12 @@ Return ONLY this JSON, no markdown, no explanation:
             {/* Scrollable content */}
             <div className="flex-1 overflow-y-auto">
 
+              {/* Current user */}
+              <p className="px-4 pt-5 text-[10px] font-bold text-purple-500 uppercase tracking-wider">{t('Welcome')}</p>
+              <p className="px-4 pb-3 text-sm font-semibold text-gray-900 truncate">{currentUserLabel}</p>
+
               {/* Trips section */}
-              <div className="px-4 pt-5 pb-3">
+              <div className="px-4 pb-3">
                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">{t('My Trips')}</p>
                 {(() => {
                   const today = new Date().toISOString().split('T')[0];
@@ -1384,7 +1506,7 @@ Return ONLY this JSON, no markdown, no explanation:
                   const tripsToShow = showPastTrips ? pastTripsList : upcomingTrips;
                   return (
                     <>
-                      <div className="space-y-1 max-h-56 overflow-y-auto -mx-1 px-1">
+                      <div className="space-y-1 max-h-[12rem] overflow-y-auto -mx-1 px-1">
                         {tripsToShow.map(trip => (
                           <div key={trip.id} className={`group flex items-center gap-1 rounded-xl px-2 py-2 transition-colors ${
                             currentTripId === trip.id
@@ -1789,9 +1911,14 @@ Return ONLY this JSON, no markdown, no explanation:
           <LandingPage
             trips={trips}
             currentTripId={currentTripId}
-            onSelectTrip={(id) => { setCurrentTripId(id); tripStorage.setCurrent(id); }}
+            onSelectTrip={(id) => { void selectTrip(id); }}
             onNewTrip={() => setShowTripForm(true)}
-            onOpenTrip={(id) => { setCurrentTripId(id); tripStorage.setCurrent(id); setShowTripHome(true); }}
+            onOpenTrip={(id) => {
+              setCurrentTripId(id);
+              tripStorage.setCurrent(id);
+              void selectTrip(id);
+              setShowTripHome(true);
+            }}
           />
         )}
         {activeTab === 'home' && showTripHome && (

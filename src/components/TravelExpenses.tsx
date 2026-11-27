@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Edit2, Trash2, DollarSign, X, User, CheckCircle2, Circle, Users, Download } from 'lucide-react';
+import { Plus, Edit2, Trash2, Copy, DollarSign, X, User, CheckCircle2, Circle, Users, Download } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { Trip, Expense } from '../types';
 import { expenseStorage, generateId } from '../utils/storage';
@@ -111,6 +111,25 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
   const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>({ year: new Date().getFullYear(), month: new Date().getMonth() });
   const { goToPreviousMonth, goToNextMonth, showLeftArrow, showRightArrow, dragOffset, dragDirection, isSnappingBack, calendarNavigationProps } = useCalendarNavigation(setCalendarMonth);
 
+  // Handle ESC key to close modals without saving
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showForm) {
+          setShowForm(false);
+          resetForm();
+        }
+        if (datePickerOpen) {
+          setDatePickerOpen(false);
+          setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() });
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showForm, datePickerOpen]);
+
   useEffect(() => {
     if (currentTrip) {
       loadExpenses();
@@ -151,17 +170,21 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!currentTrip) return;
 
-    if (!formData.whoPaid) { alert('Please select who paid.'); return; }
+    // Validate mandatory fields
+    if (!formData.date || !formData.item || !formData.currency || !formData.whoPaid || !formData.category) {
+      return;
+    }
+
     const expense: Expense = {
       id: editingId || generateId(),
       tripId: currentTrip.id,
-      date: formData.date!,
-      item: formData.item!,
-      currency: formData.currency!,
+      date: formData.date,
+      item: formData.item,
+      currency: formData.currency,
       price: Number(formData.price),
       category: formData.category as Expense['category'],
       whoPaid: formData.whoPaid || "",
@@ -181,6 +204,19 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
     setFormData(expense);
     setEditingId(expense.id);
     setShowForm(true);
+  };
+
+  const handleDuplicate = (expense: Expense) => {
+    if (!currentTrip) return;
+
+    const duplicated: Expense = {
+      ...expense,
+      id: generateId(),
+      tripId: currentTrip.id,
+    };
+
+    expenseStorage.save(duplicated);
+    loadExpenses();
   };
 
   const handleExportExpensesCSV = () => {
@@ -615,7 +651,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
 
       {/* Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-40 p-4" onClick={resetForm}>
+        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-40 p-4" onClick={() => { setShowForm(false); resetForm(); }}>
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-gray-200">
               <h3 className="text-lg font-semibold">
@@ -966,6 +1002,13 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                             </div>
                           </div>
                           <div className="flex gap-1 flex-shrink-0">
+                            <button
+                              onClick={() => handleDuplicate(item)}
+                              className="p-1 text-gray-400 hover:text-blue-600 transition-colors"
+                              title="Duplicate expense"
+                            >
+                              <Copy className="w-4 h-4" />
+                            </button>
                             <button
                               onClick={() => handleEdit(item)}
                               className="p-1 text-gray-400 hover:text-purple-600 transition-colors"

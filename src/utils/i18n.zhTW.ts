@@ -1,6 +1,7 @@
 const zhTW: Record<string, string> = {
   // App / Header
   'Your Travel Diary': '你的旅遊日記',
+  'Welcome': '歡迎',
   'Settings': '設定',
   'Language': '語言',
   'Sync': '同步',
@@ -224,7 +225,6 @@ const zhTW: Record<string, string> = {
   'Password': '密碼',
   'Enter your password (test123)': '輸入你的密碼（test123）',
   'Create a password': '建立密碼',
-  'Confirm Password': '確認密碼',
   'Confirm your password': '確認你的密碼',
   'Remember me on this device': '在此裝置上記住我',
   'Please wait...': '請稍候...',

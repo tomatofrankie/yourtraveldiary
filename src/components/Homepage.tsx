@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { Calendar, MapPin, CloudSun, ChevronDown, ChevronRight, Edit2, X, Plus, Trash2, Grid3x3, List, Users, Star } from 'lucide-react';
+import { Calendar, MapPin, CloudSun, ChevronDown, ChevronRight, Edit2, X, Plus, Trash2, Grid3x3, List, Users, Star, Code } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { Trip, ScheduleItem, WeatherData, DestinationSegment } from '../types';
 import { scheduleStorage, tripStorage, generateId } from '../utils/storage';
@@ -27,12 +27,24 @@ const THEME_COLORS = [
 export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepageProps) {
   const { t } = useTranslation();
   const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return window.innerWidth < 768;
+    }
+    return false;
+  });
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState<Partial<Trip>>({});
   const [weatherData, setWeatherData] = useState<WeatherData[]>([]);
   const [loading, setLoading] = useState(false);
   const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
-  const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'calendar' | 'json'>(() => {
+    const saved = localStorage.getItem('viewMode');
+    return (saved === 'list' || saved === 'calendar' || saved === 'json') ? saved : 'list';
+  });
+  const [jsonEditorData, setJsonEditorData] = useState<string>('');
+  const [jsonEditorError, setJsonEditorError] = useState<string | null>(null);
+  const [isJsonEditingOpen, setIsJsonEditingOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [datePickerContext, setDatePickerContext] = useState<{ type: 'segment' | 'trip'; index: number; field: 'start' | 'end' } | null>(null);
   const [selectedStartDate, setSelectedStartDate] = useState<string | null>(null);
@@ -47,6 +59,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
     location: '',
     category: 'hotel',
     googleMapsLink: '',
+    notes: '',
   });
   const [addMenuOpen, setAddMenuOpen] = useState<string | null>(null);
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
@@ -80,6 +93,20 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
     localStorage.setItem('calendarCategoryFilter', JSON.stringify(calendarCategoryFilter));
   }, [calendarCategoryFilter]);
 
+  // Save viewMode to localStorage when it changes
+  useEffect(() => {
+    localStorage.setItem('viewMode', viewMode);
+  }, [viewMode]);
+
+  // Detect mobile for disabling drag on mobile
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
   const CATEGORIES = [
     { id: 'transportation', label: t('Transportation'), color: 'bg-orange-100 border-orange-300 text-orange-900' },
     { id: 'hotel', label: t('Hotel'), color: 'bg-blue-100 border-blue-300 text-blue-900' },
@@ -98,6 +125,45 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
   };
   const [touchDragPosition, setTouchDragPosition] = useState<{ x: number; y: number } | null>(null);
   const [touchDraggedSchedule, setTouchDraggedSchedule] = useState<ScheduleItem | null>(null);
+
+  // Handle ESC key to close modals without saving
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isEditing) {
+          setIsEditing(false);
+        }
+        if (addScheduleModal.open) {
+          setAddScheduleModal({ open: false, date: '', category: null });
+          setScheduleFormData({
+            date: '',
+            timeFrom: '',
+            timeTo: '',
+            location: '',
+            category: 'hotel',
+            googleMapsLink: '',
+          });
+        }
+        if (editingScheduleId) {
+          setEditingScheduleId(null);
+          setEditScheduleData({});
+        }
+        if (datePickerOpen) {
+          setDatePickerOpen(false);
+          setDatePickerContext(null);
+          setSelectedStartDate(null);
+          setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() });
+        }
+        if (scheduleeDatePickerOpen) {
+          setScheduleDatePickerOpen(false);
+          setScheduleCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() });
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isEditing, addScheduleModal.open, editingScheduleId, datePickerOpen, scheduleeDatePickerOpen]);
 
   useEffect(() => {
     if (currentTrip) {
@@ -398,8 +464,8 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
     });
   };
 
-  const handleAddSchedule = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddSchedule = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!currentTrip || !scheduleFormData.date || !scheduleFormData.timeFrom || !scheduleFormData.location) return;
 
     const newSchedule: ScheduleItem = {
@@ -411,6 +477,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
       location: scheduleFormData.location,
       category: scheduleFormData.category as ScheduleItem['category'],
       googleMapsLink: scheduleFormData.googleMapsLink || '',
+      notes: ''
     };
 
     scheduleStorage.save(newSchedule);
@@ -446,9 +513,9 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
     setEditScheduleData(schedule);
   };
 
-  const handleSaveEditSchedule = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingScheduleId || !editScheduleData.timeFrom || !editScheduleData.location) return;
+  const handleSaveEditSchedule = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!editingScheduleId || !editScheduleData.date || !editScheduleData.timeFrom || !editScheduleData.location) return;
 
     const updatedSchedule: ScheduleItem = {
       ...editScheduleData,
@@ -582,6 +649,116 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
     setMenuCloseTimeout(timeout);
   };
 
+  // Helper to strip internal IDs for cleaner JSON export
+  const stripTripIds = (trip: Trip) => {
+    const { id, userId, sharedWith, favorite, ...rest } = trip;
+    return rest;
+  };
+
+  const stripScheduleIds = (schedule: ScheduleItem) => {
+    const { id, tripId, ...rest } = schedule;
+    return rest;
+  };
+
+  const openJsonEditor = () => {
+    if (!currentTrip) return;
+    const combinedData = {
+      trip: stripTripIds(currentTrip),
+      schedules: schedules.map(s => stripScheduleIds(s)),
+    };
+    setJsonEditorData(JSON.stringify(combinedData, null, 2));
+    setJsonEditorError(null);
+    setIsJsonEditingOpen(true);
+  };
+
+  const handleJsonChange = (newJson: string) => {
+    setJsonEditorData(newJson);
+    try {
+      JSON.parse(newJson);
+      setJsonEditorError(null);
+    } catch (error) {
+      setJsonEditorError(error instanceof Error ? error.message : 'Invalid JSON');
+    }
+  };
+
+  const handleSaveJson = () => {
+    try {
+      console.log('Starting JSON save...');
+      const parsed = JSON.parse(jsonEditorData);
+      console.log('Parsed JSON:', parsed);
+      
+      if (!parsed.trip || !Array.isArray(parsed.schedules)) {
+        console.log('Invalid format - missing trip or schedules');
+        setJsonEditorError('Invalid format. Expected {trip, schedules[]}');
+        return;
+      }
+
+      // Update trip
+      const updatedTrip: Trip = {
+        ...parsed.trip,
+        id: currentTrip?.id || parsed.trip.id,
+        userId: currentTrip?.userId || parsed.trip.userId,
+      };
+      console.log('Saving trip:', updatedTrip);
+      tripStorage.save(updatedTrip);
+
+      // Delete old schedules and add new ones
+      const oldSchedules = scheduleStorage.getAll(updatedTrip.id);
+      console.log('Deleting old schedules:', oldSchedules.length);
+      oldSchedules.forEach(schedule => {
+        scheduleStorage.delete(schedule.id);
+      });
+
+      // Save new schedules with correct tripId - generate new IDs if needed
+      console.log('Saving new schedules:', parsed.schedules.length);
+      parsed.schedules.forEach((schedule: ScheduleItem) => {
+        const scheduleWithTripId: ScheduleItem = {
+          ...schedule,
+          id: schedule.id || generateId(),
+          tripId: updatedTrip.id,
+        };
+        console.log('Saving schedule:', scheduleWithTripId);
+        scheduleStorage.save(scheduleWithTripId);
+      });
+
+      // Refresh schedules
+      const items = scheduleStorage.getAll(updatedTrip.id);
+      console.log('Refreshed schedules:', items.length);
+      setSchedules(items);
+
+      // Reload weather if dates changed
+      if (updatedTrip.startDate !== currentTrip?.startDate || updatedTrip.endDate !== currentTrip?.endDate) {
+        console.log('Dates changed, reloading weather');
+        loadWeather(updatedTrip);
+      }
+
+      // Reset expanded dates to show today
+      const today = new Date().toLocaleDateString('en-CA');
+      const todaySchedules = items.filter(s => s.date === today);
+      setExpandedDates(todaySchedules.length > 0 ? { [today]: true } : {});
+
+      // Notify parent and update UI
+      if (onUpdateTrip) onUpdateTrip(updatedTrip);
+
+      // Switch to list view to see the changes
+      console.log('Switching to list view');
+      setViewMode('list');
+      setIsJsonEditingOpen(false);
+      setJsonEditorError(null);
+      console.log('Save complete');
+    } catch (error) {
+      console.error('Error saving JSON:', error);
+      setJsonEditorError(error instanceof Error ? error.message : 'Failed to save');
+    }
+  };
+
+  const handleCancelJson = () => {
+    setViewMode('list');
+    setIsJsonEditingOpen(false);
+    setJsonEditorData('');
+    setJsonEditorError(null);
+  };
+
   if (!currentTrip) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -674,7 +851,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
           </div>
           
           {/* View Mode Toggle */}
-          <div className="flex gap-2 mt-4">
+          <div className="flex gap-2 mt-4 flex-wrap">
             <button
               onClick={() => setViewMode('list')}
               className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
@@ -696,6 +873,17 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
             >
               <Grid3x3 className="w-4 h-4" />
               <span className="hidden sm:inline">{t('Calendar')}</span>
+            </button>
+            <button
+              onClick={() => { setViewMode('json'); openJsonEditor(); }}
+              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                viewMode === 'json' 
+                  ? 'bg-white/30 text-white' 
+                  : 'bg-white/10 text-white/70 hover:bg-white/20'
+              }`}
+            >
+              <Code className="w-4 h-4" />
+              <span className="hidden sm:inline">{t('JSON')}</span>
             </button>
           </div>
         </div>
@@ -863,18 +1051,20 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                       onMouseEnter={() => setHoveredDate(date)}
                       onMouseLeave={() => setHoveredDate(null)}
                       onDragOver={(e) => {
+                        if (isMobile) return;
                         e.preventDefault();
                         setDragOverDate(date);
                       }}
-                      onDragLeave={() => setDragOverDate(null)}
+                      onDragLeave={() => !isMobile && setDragOverDate(null)}
                       onDrop={() => {
-                        handleScheduleDrop(date);
-                        setDragOverDate(null);
+                        if (!isMobile) {
+                          handleScheduleDrop(date);
+                          setDragOverDate(null);
+                        }
                       }}
-                      onTouchEnd={handleTouchEnd}
                       className={`border-r border-gray-200 last:border-r-0 border-b md:border-b-0 min-h-32 md:min-h-40 p-2 md:p-1 text-xs relative group overflow-visible ${
                         isToday ? 'bg-purple-50' : dayIndex % 2 === 0 ? 'bg-white' : 'bg-gray-50'
-                      } ${(dragOverDate === date && draggedScheduleId) || (touchDraggedScheduleId && true) ? 'bg-purple-100 ring-2 ring-purple-400' : ''}`}
+                      } ${dragOverDate === date && draggedScheduleId ? 'bg-purple-100 ring-2 ring-purple-400' : ''}`}
                     >
                       <div className={`font-semibold mb-1 text-sm md:text-xs ${isToday ? 'text-purple-700' : 'text-gray-900'}`}>
                         <div className="md:hidden">
@@ -930,14 +1120,12 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                         {items.map(item => (
                           <div 
                             key={item.id}
-                            draggable
-                            onDragStart={() => setDraggedScheduleId(item.id)}
-                            onDragEnd={() => setDraggedScheduleId(null)}
-                            onTouchStart={(e) => handleTouchStart(item, e)}
-                            onTouchMove={handleTouchMove}
+                            draggable={!isMobile}
+                            onDragStart={() => !isMobile && setDraggedScheduleId(item.id)}
+                            onDragEnd={() => !isMobile && setDraggedScheduleId(null)}
                             onMouseEnter={() => setHoveredScheduleId(item.id)}
                             onMouseLeave={() => setHoveredScheduleId(null)}
-                            className={`rounded px-1.5 py-1 border relative group cursor-move select-none ${
+                            className={`rounded px-1.5 py-1 border relative group select-none ${
                               item.category === 'hotel' 
                                 ? 'bg-blue-100 border-blue-300' 
                                 : item.category === 'transportation'
@@ -950,7 +1138,6 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                                         ? 'bg-purple-100 border-purple-300'
                                         : 'bg-gray-100 border-gray-300'
                             } ${draggedScheduleId === item.id || touchDraggedScheduleId === item.id ? 'opacity-50' : ''}`}
-                            style={{ touchAction: 'none' }}
                           >
                             <div className={`font-medium text-xs md:truncate pr-4 ${
                               item.category === 'hotel' 
@@ -1014,6 +1201,69 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
         </div>
       )}
 
+      {/* JSON Editor View */}
+      {viewMode === 'json' && isJsonEditingOpen && (
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+          <div className="flex items-center justify-between p-4 border-b border-gray-200">
+            <h3 className="text-lg font-semibold">{t('Edit Trip Data (JSON)')}</h3>
+            <button 
+              onClick={handleCancelJson} 
+              className="text-gray-400 hover:text-gray-600"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          
+          <div className="p-4 space-y-4">
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-gray-700">Trip & Schedules JSON</label>
+              <textarea
+                value={jsonEditorData}
+                onChange={(e) => handleJsonChange(e.target.value)}
+                className="w-full h-96 px-3 py-2 border border-gray-300 rounded-lg font-mono text-xs focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                placeholder="{}"
+              />
+              {jsonEditorError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                  <p className="font-medium mb-1">Error:</p>
+                  <p className="font-mono text-xs">{jsonEditorError}</p>
+                </div>
+              )}
+              <p className="text-xs text-gray-500">
+                {t('Edit the JSON directly to modify trip and schedule data. The JSON must contain "trip" and "schedules" keys.')}
+              </p>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  console.log('Save button clicked, calling handleSaveJson');
+                  handleSaveJson();
+                }}
+                disabled={!!jsonEditorError}
+                className={`flex-1 px-4 py-2 rounded-lg font-medium transition-colors ${
+                  jsonEditorError
+                    ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                    : 'bg-purple-400 text-white hover:bg-purple-500'
+                }`}
+              >
+                {t('Save')}
+              </button>
+              <button
+                type="button"
+                onClick={handleCancelJson}
+                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+              >
+                {t('Cancel')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {dates.length === 0 && (
         <div className="text-center py-12 text-gray-500">
           <Calendar className="w-12 h-12 mx-auto mb-3 text-gray-400" />
@@ -1023,7 +1273,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
 
       {/* Edit Trip Modal */}
       {isEditing && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => setIsEditing(false)}>
+        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setIsEditing(false); if (currentTrip) setEditForm(currentTrip); }}>
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-gray-200">
               <h3 className="text-lg font-semibold">{t('Edit Trip')}</h3>
@@ -1245,7 +1495,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
 
       {/* Add Schedule Modal */}
       {addScheduleModal.open && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => setAddScheduleModal({ open: false, date: '', category: null })}>
+        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setAddScheduleModal({ open: false, date: '', category: null }); setScheduleFormData({ date: '', timeFrom: '', timeTo: '', location: '', category: 'hotel', googleMapsLink: '' }); setAddMenuOpen(null); }}>
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-gray-200">
               <h3 className="text-lg font-semibold">
@@ -1335,11 +1585,11 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
 
       {/* Edit Schedule Modal */}
       {editingScheduleId && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => setEditingScheduleId(null)}>
+        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setEditingScheduleId(null); setEditScheduleData({}); }}>
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-gray-200">
               <h3 className="text-lg font-semibold">
-                {t('Edit Trip')} — {editScheduleData.category === 'hotel' ? t('Hotel') : t('Transportation')}
+                {t('Edit Trip')} — {CATEGORIES.find(c => c.id === editScheduleData.category)?.label || editScheduleData.category || ''}
               </h3>
               <button 
                 onClick={() => setEditingScheduleId(null)} 
@@ -1462,8 +1712,8 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
         </div>
       )}
 
-      {/* Touch Drag Ghost Element */}
-      {touchDraggedSchedule && touchDragPosition && (
+      {/* Touch Drag Ghost Element - Mobile only */}
+      {isMobile && touchDraggedSchedule && touchDragPosition && (
         <div
           className={`fixed pointer-events-none z-50 rounded px-1.5 py-1 border shadow-lg ${
             touchDraggedSchedule.category === 'hotel' 

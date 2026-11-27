@@ -17,6 +17,7 @@ export interface Trip {
   coverPhoto?: string;
   favorite?: Record<string, boolean>; // userId -> isFavorite
   sharedWith?: string[]; // UIDs granted full edit/delete access
+  updatedAt?: number;
 }
 
 export interface ScheduleItem {
@@ -29,6 +30,7 @@ export interface ScheduleItem {
   category: 'food' | 'shopping' | 'hotel' | 'transportation' | 'attraction' | 'other';
   googleMapsLink?: string;
   notes?: string;
+  updatedAt?: number;
 }
 
 export interface Expense {
@@ -42,6 +44,7 @@ export interface Expense {
   whoPaid?: string;
   settled?: boolean;
   splitWith?: 'all' | 'solo' | string[]; // 'all' = all travellers, 'solo' = no split, string[] = specific names
+  updatedAt?: number;
 }
 
 export interface ShoppingItem {
@@ -51,6 +54,7 @@ export interface ShoppingItem {
   category: string;
   link?: string;
   purchased: boolean;
+  updatedAt?: number;
 }
 
 export interface TravelInfo {
@@ -64,6 +68,7 @@ export interface TravelInfo {
   address?: string;
   phone?: string;
   notes?: string;
+  updatedAt?: number;
 }
 
 export interface WeatherData {

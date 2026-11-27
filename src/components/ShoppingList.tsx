@@ -21,6 +21,21 @@ export function ShoppingList({ currentTrip }: ShoppingListProps) {
     purchased: false,
   });
 
+  // Handle ESC key to close modals without saving
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showForm) {
+          setShowForm(false);
+          resetForm();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showForm]);
+
   useEffect(() => {
     if (currentTrip) {
       loadItems();
@@ -34,15 +49,20 @@ export function ShoppingList({ currentTrip }: ShoppingListProps) {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!currentTrip) return;
+
+    // Validate mandatory fields
+    if (!formData.name || !formData.category) {
+      return;
+    }
 
     const item: ShoppingItem = {
       id: editingId || generateId(),
       tripId: currentTrip.id,
-      name: formData.name!,
-      category: formData.category!,
+      name: formData.name,
+      category: formData.category,
       link: formData.link || "",
       purchased: formData.purchased || false,
     };
@@ -125,7 +145,7 @@ export function ShoppingList({ currentTrip }: ShoppingListProps) {
 
       {/* Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={resetForm}>
+        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setShowForm(false); resetForm(); }}>
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-gray-200">
               <h3 className="text-lg font-semibold">

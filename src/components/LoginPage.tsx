@@ -6,7 +6,11 @@ import {
   setPersistence,
 } from 'firebase/auth';
 import { auth } from '../utils/firebase';
-import { createAccountWithIdentifier, signInWithIdentifier } from '../utils/authHelpers';
+import {
+  createAccountWithIdentifier,
+  sendPasswordResetForIdentifier,
+  signInWithIdentifier,
+} from '../utils/authHelpers';
 
 interface LoginPageProps {
   onLogin: () => void;
@@ -28,18 +32,24 @@ export function LoginPage({ onLogin }: LoginPageProps) {
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [status, setStatus] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [shaking, setShaking] = useState(false);
 
   const triggerError = (message: string) => {
-    setError(message);
+    setStatus({ type: 'error', message });
     setShaking(true);
     setTimeout(() => setShaking(false), 500);
   };
 
+  const triggerSuccess = (message: string) => {
+    setStatus({ type: 'success', message });
+  };
+
   const getFirebaseErrorMessage = (code: string) => {
     switch (code) {
+      case 'auth/missing-identifier':
+        return 'Please enter your email or username first.';
       case 'auth/email-already-in-use':
         return 'This email is already registered.';
       case 'auth/username-already-in-use':
@@ -50,6 +60,8 @@ export function LoginPage({ onLogin }: LoginPageProps) {
         return 'Please enter a valid email address.';
       case 'auth/weak-password':
         return 'Password is too short. Firebase requires at least 6 characters.';
+      case 'auth/no-email-linked':
+        return 'This account was created with a username and does not have a real email address linked for password resets. Please create an account with an email address or contact support.';
       case 'auth/invalid-credential':
       case 'auth/user-not-found':
       case 'auth/wrong-password':
@@ -62,7 +74,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
       case 'auth/configuration-not-found':
         return 'Email/Password sign-in is not enabled in Firebase. Please go to Firebase Console → Authentication → Sign-in method → enable Email/Password.';
       default:
-        return code ? `Signup failed: ${code}` : 'Something went wrong. Please try again.';
+        return code ? `Authentication failed: ${code}` : 'Something went wrong. Please try again.';
     }
   };
 
@@ -75,7 +87,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    setStatus(null);
     setLoading(true);
 
     try {
@@ -95,7 +107,27 @@ export function LoginPage({ onLogin }: LoginPageProps) {
       onLogin();
     } catch (err: any) {
       console.error('Firebase auth error:', err);
-      triggerError(getFirebaseErrorMessage(err?.code || ''));
+      triggerError(getFirebaseErrorMessage(err?.code || err?.message || ''));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!identifier.trim()) {
+      triggerError('Please enter your email or username to reset your password.');
+      return;
+    }
+
+    setStatus(null);
+    setLoading(true);
+
+    try {
+      await sendPasswordResetForIdentifier(identifier.trim());
+      triggerSuccess('Password reset email sent. Please check your inbox.');
+    } catch (err: any) {
+      console.error('Forgot password error:', err);
+      triggerError(getFirebaseErrorMessage(err?.code || err?.message || ''));
     } finally {
       setLoading(false);
     }
@@ -135,11 +167,11 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               value={identifier}
               onChange={(e) => {
                 setIdentifier(e.target.value);
-                setError('');
+                setStatus(null);
               }}
               placeholder="Enter your email or username (test)"
               className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-transparent transition-colors ${
-                error ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                status?.type === 'error' ? 'border-red-300 bg-red-50' : 'border-gray-300'
               }`}
               autoFocus
               autoComplete={mode === 'login' ? 'username' : 'username'}
@@ -163,11 +195,11 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
-                  setError('');
+                  setStatus(null);
                 }}
                 placeholder={mode === 'login' ? 'Enter your password (test123)' : 'Create a password'}
                 className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-transparent transition-colors pr-12 ${
-                  error ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                  status?.type === 'error' ? 'border-red-300 bg-red-50' : 'border-gray-300'
                 }`}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 required
@@ -194,11 +226,11 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                   value={confirmPassword}
                   onChange={(e) => {
                     setConfirmPassword(e.target.value);
-                    setError('');
+                    setStatus(null);
                   }}
                   placeholder="Confirm your password"
                   className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-transparent transition-colors pr-12 ${
-                    error ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                    status?.type === 'error' ? 'border-red-300 bg-red-50' : 'border-gray-300'
                   }`}
                   autoComplete="new-password"
                   required
@@ -214,9 +246,13 @@ export function LoginPage({ onLogin }: LoginPageProps) {
             </div>
           )}
 
-          {error && (
-            <p className="text-sm text-red-600 flex items-center gap-1">
-              <span>⚠️</span> {error}
+          {status && (
+            <p
+              className={`text-sm flex items-center gap-1 ${
+                status.type === 'success' ? 'text-green-600' : 'text-red-600'
+              }`}
+            >
+              <span>{status.type === 'success' ? '✅' : '⚠️'}</span> {status.message}
             </p>
           )}
 
@@ -234,6 +270,19 @@ export function LoginPage({ onLogin }: LoginPageProps) {
             </label>
           </div>
 
+          {mode === 'login' && (
+            <div className="text-right">
+              <button
+                type="button"
+                onClick={handleForgotPassword}
+                disabled={loading}
+                className="text-sm font-medium text-purple-600 hover:text-purple-700 disabled:opacity-50"
+              >
+                Forgot password?
+              </button>
+            </div>
+          )}
+
           {/* Login Button */}
           <button
             type="submit"
@@ -247,7 +296,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
             type="button"
             onClick={() => {
               setMode(mode === 'login' ? 'signup' : 'login');
-              setError('');
+              setStatus(null);
               setIdentifier('');
               setPassword('');
               setConfirmPassword('');

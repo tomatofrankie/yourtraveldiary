@@ -33,6 +33,25 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
   const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>({ year: new Date().getFullYear(), month: new Date().getMonth() });
   const { goToPreviousMonth, goToNextMonth, showLeftArrow, showRightArrow, dragOffset, dragDirection, isSnappingBack, calendarNavigationProps } = useCalendarNavigation(setCalendarMonth);
 
+  // Handle ESC key to close modals without saving
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showForm) {
+          setShowForm(false);
+          resetForm();
+        }
+        if (datePickerOpen) {
+          setDatePickerOpen(false);
+          setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() });
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showForm, datePickerOpen]);
+
   useEffect(() => {
     if (currentTrip) {
       loadInfos();
@@ -88,15 +107,20 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
     setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!currentTrip) return;
+
+    // Validate mandatory fields
+    if (!formData.type || !formData.name) {
+      return;
+    }
 
     const info: TravelInfoType = {
       id: editingId || generateId(),
       tripId: currentTrip.id,
       type: formData.type as TravelInfoType['type'],
-      name: formData.name!,
+      name: formData.name,
       confirmationNumber: formData.confirmationNumber,
       date: formData.date,
       time: formData.time,
@@ -173,7 +197,7 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
 
       {/* Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={resetForm}>
+        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setShowForm(false); resetForm(); }}>
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-gray-200">
               <h3 className="text-lg font-semibold">

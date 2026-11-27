@@ -100,8 +100,8 @@ export function LandingPage({ trips, currentTripId, onSelectTrip, onNewTrip, onO
 
       {/* Trip Dashboard */}
       <div ref={dashboardRef} className="px-0 pt-8 pb-4">
-        <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-1 bg-white border border-gray-200 rounded-xl p-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-5">
+          <div className="flex w-fit self-start items-center gap-1 bg-white border border-gray-200 rounded-xl p-1 sm:self-auto gap-3">
             {(['recent', 'past', 'favorites', 'shared'] as Filter[]).map(f => (
               <button
                 key={f}
@@ -114,7 +114,7 @@ export function LandingPage({ trips, currentTripId, onSelectTrip, onNewTrip, onO
               </button>
             ))}
           </div>
-          <span className="text-sm text-gray-500">
+          <span className="text-sm text-gray-500 self-start sm:self-auto">
             🗂 {t('Total Trips:')} <span className="font-bold text-gray-800">{totalTrips}</span>
           </span>
         </div>
