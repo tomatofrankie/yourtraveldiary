@@ -96,6 +96,8 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
   const [addTravellerOpen, setAddTravellerOpen] = useState(false);
   const [newTravellerName, setNewTravellerName] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [travellerError, setTravellerError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState<Partial<Expense>>({
     date: '',
@@ -172,19 +174,36 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!currentTrip) return;
-
-    // Validate mandatory fields
-    if (!formData.date || !formData.item || !formData.currency || !formData.whoPaid || !formData.category) {
+    if (!currentTrip) {
+      setFormError(t('No Trip Selected'));
       return;
     }
+
+    // Validate mandatory fields and tell the user exactly what is missing
+    // (date and Who Paid are picker controls, so native `required` cannot
+    // cover them).
+    const missing: string[] = [];
+    if (!formData.date) missing.push(t('Date'));
+    if (!formData.item?.trim()) missing.push(t('Item'));
+    if (!formData.currency) missing.push(t('Currency'));
+    if (!formData.category) missing.push(t('Category'));
+    if (!formData.whoPaid) missing.push(t('Who Paid'));
+    if (missing.length > 0) {
+      setFormError(`${t('Please fill in the required fields')}: ${missing.join(', ')}`);
+      return;
+    }
+    if (formData.price === undefined || !Number.isFinite(Number(formData.price)) || Number(formData.price) < 0) {
+      setFormError(t('Please enter a valid price'));
+      return;
+    }
+    setFormError(null);
 
     const expense: Expense = {
       id: editingId || generateId(),
       tripId: currentTrip.id,
-      date: formData.date,
-      item: formData.item,
-      currency: formData.currency,
+      date: formData.date!,
+      item: formData.item!.trim(),
+      currency: formData.currency!,
       price: Number(formData.price),
       category: formData.category as Expense['category'],
       whoPaid: formData.whoPaid || "",
@@ -203,6 +222,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
   const handleEdit = (expense: Expense) => {
     setFormData(expense);
     setEditingId(expense.id);
+    setFormError(null);
     setShowForm(true);
   };
 
@@ -302,6 +322,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
       splitWith: 'all',
     });
     setEditingId(null);
+    setFormError(null);
     setShowForm(false);
   };
 
@@ -352,6 +373,23 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
     const updated = [...travellerNames, trimmed];
     setTravellerNames(updated);
     saveTravellers(updated);
+  };
+
+  const submitNewTraveller = () => {
+    const trimmed = newTravellerName.trim();
+    if (!trimmed) {
+      setTravellerError(t('Please enter a traveller name'));
+      return;
+    }
+    if (travellerNames.includes(trimmed)) {
+      setTravellerError(t('That traveller has already been added'));
+      return;
+    }
+    addTravellerName(trimmed);
+    setFormData(prev => ({ ...prev, whoPaid: trimmed }));
+    setNewTravellerName('');
+    setTravellerError(null);
+    setAddTravellerOpen(false);
   };
 
   const deleteTravellerName = (name: string) => {
@@ -662,7 +700,12 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
               </button>
             </div>
             
-            <form onSubmit={handleSubmit} className="p-4 space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="p-4 space-y-4">
+              {formError && (
+                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {formError}
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('Date')}</label>
                 <button
@@ -733,7 +776,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                   value={formData.whoPaid || ''}
                   names={travellerNames}
                   onChange={(v) => setFormData({ ...formData, whoPaid: v })}
-                  onNew={() => setAddTravellerOpen(true)}
+                  onNew={() => { setTravellerError(null); setAddTravellerOpen(true); }}
                   onDelete={deleteTravellerName}
                 />
               </div>
@@ -822,36 +865,29 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
               type="text"
               autoFocus
               value={newTravellerName}
-              onChange={(e) => setNewTravellerName(e.target.value)}
+              onChange={(e) => { setNewTravellerName(e.target.value); setTravellerError(null); }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && newTravellerName.trim()) {
-                  addTravellerName(newTravellerName);
-                  setFormData({ ...formData, whoPaid: newTravellerName.trim() });
-                  setNewTravellerName('');
-                  setAddTravellerOpen(false);
-                }
+                if (e.key === 'Enter') submitNewTraveller();
               }}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent mb-4"
               placeholder={t('Traveller name')}
             />
+            {travellerError && (
+              <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {travellerError}
+              </div>
+            )}
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  if (newTravellerName.trim()) {
-                    addTravellerName(newTravellerName);
-                    setFormData({ ...formData, whoPaid: newTravellerName.trim() });
-                    setNewTravellerName('');
-                  }
-                  setAddTravellerOpen(false);
-                }}
+                onClick={submitNewTraveller}
                 className="flex-1 px-4 py-2 bg-purple-400 text-white rounded-lg hover:bg-purple-500 transition-colors"
               >
                 {t('Add')}
               </button>
               <button
                 type="button"
-                onClick={() => { setNewTravellerName(''); setAddTravellerOpen(false); }}
+                onClick={() => { setNewTravellerName(''); setTravellerError(null); setAddTravellerOpen(false); }}
                 className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
               >
                 {t('Cancel')}

@@ -66,6 +66,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
   const addMenuButtonRef = useRef<{ [key: string]: HTMLButtonElement | null }>({});
   const [hoveredScheduleId, setHoveredScheduleId] = useState<string | null>(null);
   const [menuCloseTimeout, setMenuCloseTimeout] = useState<NodeJS.Timeout | null>(null);
+  const [scheduleFormError, setScheduleFormError] = useState<string | null>(null);
   const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null);
   const [editScheduleData, setEditScheduleData] = useState<Partial<ScheduleItem>>({});
   const [scheduleeDatePickerOpen, setScheduleDatePickerOpen] = useState(false);
@@ -454,6 +455,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
   };
 
   const openAddScheduleModal = (date: string, category: 'hotel' | 'transportation' | 'food' | 'shopping' | 'attraction' | 'other') => {
+    setScheduleFormError(null);
     setAddScheduleModal({ open: true, date, category });
     setScheduleFormData({
       date,
@@ -466,15 +468,36 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
 
   const handleAddSchedule = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!currentTrip || !scheduleFormData.date || !scheduleFormData.timeFrom || !scheduleFormData.location) return;
+    if (!currentTrip) return;
+    const missing: string[] = [];
+    if (!scheduleFormData.date) missing.push(t('Date'));
+    if (!scheduleFormData.timeFrom) missing.push(t('Start Time'));
+    if (!scheduleFormData.location?.trim()) missing.push(t('Location'));
+    if (missing.length > 0) {
+      setScheduleFormError(`${t('Please fill in the required fields')}: ${missing.join(', ')}`);
+      return;
+    }
+    if (scheduleFormData.timeTo && scheduleFormData.timeTo < scheduleFormData.timeFrom!) {
+      setScheduleFormError(t('End time must be after or equal to start time'));
+      return;
+    }
+    if (scheduleFormData.googleMapsLink?.trim()) {
+      try {
+        new URL(scheduleFormData.googleMapsLink.trim());
+      } catch {
+        setScheduleFormError(`${t('Google Maps Link (optional)')}: ${t('Please enter a valid URL')}`);
+        return;
+      }
+    }
+    setScheduleFormError(null);
 
     const newSchedule: ScheduleItem = {
       id: generateId(),
       tripId: currentTrip.id,
-      date: scheduleFormData.date,
-      timeFrom: scheduleFormData.timeFrom,
+      date: scheduleFormData.date!,
+      timeFrom: scheduleFormData.timeFrom!,
       timeTo: scheduleFormData.timeTo || '',
-      location: scheduleFormData.location,
+      location: scheduleFormData.location!.trim(),
       category: scheduleFormData.category as ScheduleItem['category'],
       googleMapsLink: scheduleFormData.googleMapsLink || '',
       notes: ''
@@ -509,13 +532,35 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
   };
 
   const openEditScheduleModal = (schedule: ScheduleItem) => {
+    setScheduleFormError(null);
     setEditingScheduleId(schedule.id);
     setEditScheduleData(schedule);
   };
 
   const handleSaveEditSchedule = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!editingScheduleId || !editScheduleData.date || !editScheduleData.timeFrom || !editScheduleData.location) return;
+    if (!editingScheduleId) return;
+    const missing: string[] = [];
+    if (!editScheduleData.date) missing.push(t('Date'));
+    if (!editScheduleData.timeFrom) missing.push(t('Start Time'));
+    if (!editScheduleData.location?.trim()) missing.push(t('Location'));
+    if (missing.length > 0) {
+      setScheduleFormError(`${t('Please fill in the required fields')}: ${missing.join(', ')}`);
+      return;
+    }
+    if (editScheduleData.timeTo && editScheduleData.timeTo < editScheduleData.timeFrom!) {
+      setScheduleFormError(t('End time must be after or equal to start time'));
+      return;
+    }
+    if (editScheduleData.googleMapsLink?.trim()) {
+      try {
+        new URL(editScheduleData.googleMapsLink.trim());
+      } catch {
+        setScheduleFormError(`${t('Google Maps Link (optional)')}: ${t('Please enter a valid URL')}`);
+        return;
+      }
+    }
+    setScheduleFormError(null);
 
     const updatedSchedule: ScheduleItem = {
       ...editScheduleData,
@@ -1509,7 +1554,12 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
               </button>
             </div>
             
-            <form onSubmit={handleAddSchedule} className="p-4 space-y-4">
+            <form onSubmit={handleAddSchedule} noValidate className="p-4 space-y-4">
+              {scheduleFormError && (
+                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {scheduleFormError}
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('Date')}</label>
                 <div className="px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600">
@@ -1529,25 +1579,25 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-gray-700 mb-1">{t('Start Time')}</label>
                   <input
                     type="time"
                     required
                     value={scheduleFormData.timeFrom || ''}
                     onChange={(e) => setScheduleFormData({ ...scheduleFormData, timeFrom: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-800 placeholder:text-gray-300"
+                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-800 placeholder:text-gray-300"
                   />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-gray-700 mb-1">{t('End Time (optional)')}</label>
                   <input
                     type="time"
                     value={scheduleFormData.timeTo || ''}
                     onChange={(e) => setScheduleFormData({ ...scheduleFormData, timeTo: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 placeholder:text-gray-300"
+                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 placeholder:text-gray-300"
                   />
                 </div>
               </div>
@@ -1599,7 +1649,12 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
               </button>
             </div>
             
-            <form onSubmit={handleSaveEditSchedule} className="p-4 space-y-4">
+            <form onSubmit={handleSaveEditSchedule} noValidate className="p-4 space-y-4">
+              {scheduleFormError && (
+                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {scheduleFormError}
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
                 <button
@@ -1623,25 +1678,25 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Start Time</label>
                   <input
                     type="time"
                     required
                     value={editScheduleData.timeFrom || ''}
                     onChange={(e) => setEditScheduleData({ ...editScheduleData, timeFrom: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 placeholder:text-gray-300"
+                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 placeholder:text-gray-300"
                   />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-gray-700 mb-1">End Time (optional)</label>
                   <input
                     type="time"
                     value={editScheduleData.timeTo || ''}
                     onChange={(e) => setEditScheduleData({ ...editScheduleData, timeTo: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 placeholder:text-gray-300"
+                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 placeholder:text-gray-300"
                   />
                 </div>
               </div>

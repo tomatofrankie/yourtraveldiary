@@ -29,6 +29,7 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
     googleMapsLink: '',
     notes: '',
   });
+  const [formError, setFormError] = useState<string | null>(null);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>({ year: new Date().getFullYear(), month: new Date().getMonth() });
   const { goToPreviousMonth, goToNextMonth, showLeftArrow, showRightArrow, dragOffset, dragDirection, isSnappingBack, calendarNavigationProps } = useCalendarNavigation(setCalendarMonth);
@@ -130,18 +131,38 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
     if (e) e.preventDefault();
     if (!currentTrip) return;
 
-    // Validate mandatory fields
-    if (!formData.date || !formData.timeFrom || !formData.location) {
+    // Validate mandatory fields and tell the user exactly what is
+    // missing (the date is a picker button, so native `required`
+    // cannot cover it).
+    const missing: string[] = [];
+    if (!formData.date) missing.push(t('Date'));
+    if (!formData.timeFrom) missing.push(t('Start Time'));
+    if (!formData.location?.trim()) missing.push(t('Details'));
+    if (missing.length > 0) {
+      setFormError(`${t('Please fill in the required fields')}: ${missing.join(', ')}`);
       return;
     }
+    if (formData.timeTo && formData.timeTo < formData.timeFrom!) {
+      setFormError(t('End time must be after or equal to start time'));
+      return;
+    }
+    if (formData.googleMapsLink?.trim()) {
+      try {
+        new URL(formData.googleMapsLink.trim());
+      } catch {
+        setFormError(`${t('Google Maps Link')}: ${t('Please enter a valid URL')}`);
+        return;
+      }
+    }
+    setFormError(null);
 
     const item: ScheduleItem = {
       id: editingId || generateId(),
       tripId: currentTrip.id,
-      date: formData.date,
-      timeFrom: formData.timeFrom,
+      date: formData.date!,
+      timeFrom: formData.timeFrom!,
       timeTo: formData.timeTo || "",
-      location: formData.location,
+      location: formData.location!.trim(),
       category: formData.category as ScheduleItem['category'],
       googleMapsLink: formData.googleMapsLink || '',
       notes: formData.notes,
@@ -155,6 +176,7 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
   const handleEdit = (item: ScheduleItem) => {
     setFormData(item);
     setEditingId(item.id);
+    setFormError(null);
     setShowForm(true);
   };
 
@@ -176,6 +198,7 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
       notes: '',
     });
     setEditingId(null);
+    setFormError(null);
     setShowForm(false);
   };
 
@@ -226,37 +249,43 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
               </button>
             </div>
             
-            <form onSubmit={handleSubmit} className="p-4 space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="p-4 space-y-4">
+              {formError && (
+                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {formError}
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('Date')}</label>
                 <button
                   type="button"
                   onClick={openDatePicker}
-                  required={!formData.date}
                   className={`w-full px-3 py-2 border border-gray-300 rounded-lg text-left transition-colors hover:bg-gray-50 focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.date ? 'text-gray-900 font-medium' : 'text-gray-400'}`}
                 >
                   {formData.date ? format(parseISO(formData.date), 'MMM dd, yyyy') : 'Select date...'}
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              {/* Stack on narrow phones: time inputs have a large intrinsic
+                  min-width and overflow a 2-column grid. */}
+              <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-gray-700 mb-1">{t('From Time *')}</label>
                   <input
                     type="time"
                     required
                     value={formData.timeFrom}
                     onChange={(e) => setFormData({ ...formData, timeFrom: e.target.value })}
-                    className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.timeFrom ? 'text-gray-900' : 'text-gray-300'}`}
+                    className={`w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.timeFrom ? 'text-gray-900' : 'text-gray-300'}`}
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-gray-700 mb-1">{t('To Time')}</label>
                   <input
                     type="time"
                     value={formData.timeTo || ''}
                     onChange={(e) => setFormData({ ...formData, timeTo: e.target.value })}
-                    className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.timeTo ? 'text-gray-900' : 'text-gray-300'}`}
+                    className={`w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.timeTo ? 'text-gray-900' : 'text-gray-300'}`}
                   />
                 </div>
               </div>

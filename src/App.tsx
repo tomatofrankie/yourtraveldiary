@@ -4,7 +4,7 @@ import { Plane, Calendar, DollarSign, ShoppingBag, Info, Plus, ChevronDown, X, D
 import { CalendarPicker } from './components/CalendarPicker';
 import { Trip, DestinationSegment, ScheduleItem, Expense, TravelInfo as TravelInfoType } from './types';
 import { tripStorage, scheduleStorage, expenseStorage, shoppingStorage, travelInfoStorage, generateId, syncFromFirestore, clearUserSessionData } from './utils/storage';
-import { auth, db } from './utils/firebase';
+import { auth } from './utils/firebase';
 import { Homepage } from './components/Homepage';
 import { LandingPage } from './components/LandingPage';
 import { TravelSchedule } from './components/TravelSchedule';
@@ -18,6 +18,7 @@ import { AiAgent } from './components/AiAgent';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { useCalendarNavigation } from './utils/calendarNavigation';
 import { useTranslation } from './utils/i18n';
+import { callAi, loadOwnKey, AiError } from './utils/aiClient';
 
 type Tab = 'home' | 'schedule' | 'expenses' | 'shopping' | 'info';
 
@@ -80,7 +81,7 @@ function AppFooter() {
             </div>
             <span className="hidden sm:inline">{t('Your Travel Diary')}</span>
           </div>
-          <span className="truncate">© {new Date().getFullYear()} Your Travel Diary. All your adventures in one place.</span>
+          <span className="truncate min-w-0">© {new Date().getFullYear()} Your Travel Diary. All your adventures in one place.</span>
           <div className="flex gap-3 flex-shrink-0">
             <button onClick={() => setModal('privacy')} className="hover:text-gray-600">{t('Privacy')}</button>
             <button onClick={() => setModal('terms')} className="hover:text-gray-600">{t('Terms')}</button>
@@ -116,6 +117,7 @@ export function App() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [currentTripId, setCurrentTripId] = useState<string | null>(null);
   const [showTripForm, setShowTripForm] = useState(false);
+  const [tripFormError, setTripFormError] = useState<string | null>(null);
   const [showTripSelector, setShowTripSelector] = useState(false);
   const [showTripHome, setShowTripHome] = useState(false);
   const [showPastTrips, setShowPastTrips] = useState(false);
@@ -146,7 +148,10 @@ export function App() {
   const [importingExcel, setImportingExcel] = useState(false);
   const isSyncingRef = useRef(false);
   const lastSyncTimeRef = useRef<number>(0);
-  const MIN_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+  // Foreground (focus/visibility) syncs are throttled to at most once
+  // a minute; manual Sync, trip selection and joining always sync.
+  const MIN_SYNC_INTERVAL_MS = 60 * 1000;
+  const syncChainRef = useRef<Promise<void>>(Promise.resolve());
 
   const triggerLanguageChangeWithRetry = (code: string, attempts = 20) => {
     const select = document.querySelector('.goog-te-combo') as HTMLSelectElement;
@@ -254,36 +259,20 @@ export function App() {
 
       // Initial login sync should refresh the full trip list so new trips created on
       // another device are visible even when the user currently has an old trip selected.
-      if (isSyncingRef.current) return;
-      isSyncingRef.current = true;
-      setSyncing(true);
-      try {
-        await syncFromFirestore(undefined, true);
-        loadTrips();
-        lastSyncTimeRef.current = Date.now();
-      } finally {
-        setSyncing(false);
-        isSyncingRef.current = false;
-      }
+      await runSync(undefined, true);
     });
 
     return () => unsubscribe();
   }, []);
 
   useEffect(() => {
-    const handleForegroundSync = async () => {
-      if (document.visibilityState !== 'visible' || isSyncingRef.current || !auth.currentUser) return;
-
-      isSyncingRef.current = true;
-      setSyncing(true);
-      try {
-        await syncFromFirestore(undefined, true);
-        loadTrips();
-        lastSyncTimeRef.current = Date.now();
-      } finally {
-        setSyncing(false);
-        isSyncingRef.current = false;
-      }
+    const handleForegroundSync = () => {
+      if (document.visibilityState !== 'visible' || !auth.currentUser) return;
+      // focus and visibilitychange fire together, and alt-tabbing back
+      // and forth should not start a full sync every time.
+      if (Date.now() - lastSyncTimeRef.current < MIN_SYNC_INTERVAL_MS) return;
+      lastSyncTimeRef.current = Date.now();
+      void runSync(undefined, true);
     };
 
     document.addEventListener('visibilitychange', handleForegroundSync);
@@ -298,6 +287,28 @@ export function App() {
   const loadTrips = () => {
     const allTrips = tripStorage.getAll();
     setTrips(allTrips);
+  };
+
+  // Serialises syncs instead of dropping them: previously selecting a
+  // trip while a foreground sync was running silently skipped that
+  // trip's sync, leaving its items stale or (for a just-joined trip)
+  // empty. Identical concurrent syncs are coalesced in storage.ts.
+  const runSync = (tripId?: string, forceFullTripList = false): Promise<void> => {
+    const task = async () => {
+      isSyncingRef.current = true;
+      setSyncing(true);
+      lastSyncTimeRef.current = Date.now();
+      try {
+        await syncFromFirestore(tripId, forceFullTripList);
+        loadTrips();
+      } finally {
+        setSyncing(false);
+        isSyncingRef.current = false;
+      }
+    };
+    const promise = syncChainRef.current.then(task, task);
+    syncChainRef.current = promise.catch(() => undefined);
+    return promise;
   };
 
   const [newTripDestinations, setNewTripDestinations] = useState<DestinationSegment[]>([]);
@@ -326,7 +337,37 @@ export function App() {
 
   const handleCreateTrip = (e: React.FormEvent) => {
     e.preventDefault();
-    
+
+    // Validate here (dates are picker buttons, so native `required` cannot
+    // cover them) and tell the user exactly what is missing.
+    const missing: string[] = [];
+    if (!formData.name?.trim()) missing.push(t('Trip Name'));
+    if (newTripDestinations.length === 0 && !formData.destination?.trim()) missing.push(t('Primary Destination'));
+    newTripDestinations.forEach((segment, index) => {
+      if (!segment.name.trim()) missing.push(`${t('Destination Name')} ${index + 1}`);
+      if (!segment.startDate) missing.push(`${t('Start Date')} (${t('Destination Name')} ${index + 1})`);
+      if (!segment.endDate) missing.push(`${t('End Date')} (${t('Destination Name')} ${index + 1})`);
+    });
+    if (!formData.startDate) missing.push(t('Start Date'));
+    if (!formData.endDate) missing.push(t('End Date'));
+    if (missing.length > 0) {
+      setTripFormError(`${t('Please fill in the required fields')}: ${missing.join(', ')}`);
+      return;
+    }
+    if (formData.endDate! < formData.startDate! || newTripDestinations.some(segment => segment.endDate < segment.startDate)) {
+      setTripFormError(t('End date must be after or equal to start date'));
+      return;
+    }
+    if (formData.coverPhoto?.trim()) {
+      try {
+        new URL(formData.coverPhoto.trim());
+      } catch {
+        setTripFormError(`${t('Cover Photo URL (optional)')}: ${t('Please enter a valid URL')}`);
+        return;
+      }
+    }
+    setTripFormError(null);
+
     // Ensure we have at least one destination
     const destinations = newTripDestinations.length > 0 
       ? newTripDestinations 
@@ -365,6 +406,7 @@ export function App() {
     });
     setNewTripDestinations([]);
     setShowTripForm(false);
+    setTripFormError(null);
     setNewTripDatePickerOpen(false);
     setNewTripDatePickerContext(null);
     setNewTripSelectedStartDate(null);
@@ -491,18 +533,8 @@ export function App() {
     setShowTripSelector(false);
     setShowPastTrips(false);
 
-    if (isSyncingRef.current || !auth.currentUser) return;
-
-    isSyncingRef.current = true;
-    setSyncing(true);
-    try {
-      await syncFromFirestore(tripId, false);
-      loadTrips();
-      lastSyncTimeRef.current = Date.now();
-    } finally {
-      setSyncing(false);
-      isSyncingRef.current = false;
-    }
+    if (!auth.currentUser) return;
+    await runSync(tripId, false);
   };
 
   const deleteTrip = (tripId: string) => {
@@ -553,6 +585,18 @@ export function App() {
     const bDate = b.startDate || '0000-01-01';
     return bDate.localeCompare(aDate);
   });
+
+  // If trips exist but none is selected (e.g. the saved selection was
+  // deleted), select a sensible default instead of showing
+  // "No Trip Selected": the next upcoming trip, else the most recent one.
+  useEffect(() => {
+    if (trips.length === 0 || currentTrip) return;
+    const today = new Date().toISOString().split('T')[0];
+    const upcoming = sortedTrips.filter(trip => trip.startDate >= today);
+    const fallback = upcoming.length > 0 ? upcoming[upcoming.length - 1] : sortedTrips[0];
+    setCurrentTripId(fallback.id);
+    tripStorage.setCurrent(fallback.id);
+  }, [trips, currentTrip, sortedTrips]);
 
   // Export current trip data
   const handleExportTrip = () => {
@@ -817,20 +861,9 @@ export function App() {
       return;
     }
 
-    // Load API key from localStorage or Firestore
-    let apiKey = localStorage.getItem('groq_api_key');
-    if (!apiKey && auth.currentUser) {
-      try {
-        const snap = await import('firebase/firestore').then(({ doc, getDoc }) =>
-          getDoc(doc(db, 'userProfiles', auth.currentUser!.uid))
-        );
-        apiKey = snap.data()?.groqKey ?? null;
-      } catch {}
-    }
-    if (!apiKey) {
-      alert('Please set up your Groq API key in the AI Assistant first.');
-      return;
-    }
+    // AI runs on the server-side key by default; a user's own key
+    // (advanced setting in the AI Assistant) overrides it if saved.
+    const ownKey = await loadOwnKey();
 
     const reader = new FileReader();
     reader.onerror = () => {
@@ -899,37 +932,17 @@ Return ONLY this JSON, no markdown, no explanation:
   "info": [{"type":"hotel|flight|car-rental|restaurant","name":"string","confirmationNumber":"string","date":"YYYY-MM-DD","time":"HH:MM","address":"string","phone":"string","notes":"string"}]
 }`;
 
-        const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-        
-        // Create abort controller for timeout (60 seconds for large files)
+        // Abort controller for timeout (60 seconds for large files)
         const abortController = new AbortController();
         const timeoutId = setTimeout(() => abortController.abort(), 60000);
-        
-        const res = isDev
-          ? await fetch('https://api.groq.com/openai/v1/chat/completions', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-              body: JSON.stringify({ model: 'llama-3.3-70b-versatile', messages: [{ role: 'user', content: prompt }] }),
-              signal: abortController.signal,
-            })
-          : await fetch('/.netlify/functions/groq-proxy', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ apiKey, messages: [{ role: 'user', content: prompt }], model: 'llama-3.3-70b-versatile' }),
-              signal: abortController.signal,
-            });
-
+        const reply = await callAi(
+          [{ role: 'user', content: prompt }],
+          { ownKey, signal: abortController.signal },
+        );
         clearTimeout(timeoutId);
 
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData?.error?.message || `API error ${res.status}`);
-        }
-        const data = await res.json();
-        const reply = data.choices?.[0]?.message?.content ?? '';
-
         // Better JSON extraction - look for the most complete JSON object
-        let jsonMatch = reply.match(/\{[\s\S]*\}/);
+        let jsonMatch: string | null = reply.match(/\{[\s\S]*\}/)?.[0] ?? null;
         
         // If no match, try to find JSON with closing braces
         if (!jsonMatch) {
@@ -958,8 +971,6 @@ Return ONLY this JSON, no markdown, no explanation:
           }
           
           jsonMatch = reply.substring(startIdx, endIdx + 1);
-        } else {
-          jsonMatch = jsonMatch[0];
         }
         
         let parsed;
@@ -1006,7 +1017,7 @@ Return ONLY this JSON, no markdown, no explanation:
         });
         (parsed.expenses || []).forEach((e: any) => {
           if (!e.item) return;
-          expenseStorage.save({ id: generateId(), tripId: currentTrip.id, date: e.date || new Date().toISOString().slice(0,10), item: e.item, price: Number(e.price) || 0, currency: e.currency || 'HKD', category: e.category || 'other', whoPaid: e.whoPaid || '', settled: false });
+          expenseStorage.save({ id: generateId(), tripId: currentTrip.id, date: e.date || new Date().toISOString().slice(0,10), item: e.item, price: Number(e.price) || 0, currency: e.currency || 'HKD', category: e.category || 'other', whoPaid: e.whoPaid || (JSON.parse(localStorage.getItem(`travellers_${currentTrip.id}`) || '[]')[0] ?? ''), settled: false });
           count++;
         });
         (parsed.shopping || []).forEach((s: any) => {
@@ -1034,8 +1045,9 @@ Return ONLY this JSON, no markdown, no explanation:
           errorMsg = err.message;
         } else if (err.message?.includes('Incomplete')) {
           errorMsg = err.message;
-        } else if (err.message?.includes('API error')) {
-          errorMsg = 'API error. Please ensure your Groq API key is valid and check your network.';
+        } else if (err instanceof AiError) {
+          // Server-not-configured / daily quota / sign-in — already clear.
+          errorMsg = err.message;
         } else if (err.message) {
           errorMsg = `Import failed: ${err.message}`;
         }
@@ -1048,19 +1060,9 @@ Return ONLY this JSON, no markdown, no explanation:
   };
 
   const handleSync = async () => {
-    if (isSyncingRef.current) return;
-    isSyncingRef.current = true;
-    setSyncing(true);
-    try {
-      // Manual sync must refresh all trips so a newly created trip on another device
-      // appears even if the current local trip selection is still pointing to an older trip.
-      await syncFromFirestore(undefined, true);
-      loadTrips();
-      lastSyncTimeRef.current = Date.now();
-    } finally {
-      setSyncing(false);
-      isSyncingRef.current = false;
-    }
+    // Manual sync must refresh all trips so a newly created trip on another device
+    // appears even if the current local trip selection is still pointing to an older trip.
+    await runSync(undefined, true);
   };
 
   const tabs = [
@@ -1147,7 +1149,7 @@ Return ONLY this JSON, no markdown, no explanation:
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 overflow-x-hidden">
+    <div className="min-h-screen bg-gray-50 overflow-x-hidden flex flex-col">
       {/* Hidden Google Translate Element */}
       <div id="google_translate_element" style={{ display: 'none' }}></div>
       
@@ -1447,6 +1449,8 @@ Return ONLY this JSON, no markdown, no explanation:
               return (
                 <button
                   key={tab.id}
+                  type="button"
+                  aria-current={activeTab === tab.id ? 'page' : undefined}
                   onClick={() => { setActiveTab(tab.id); if (tab.id === 'home') setShowTripHome(true); }}
                   className={`flex-1 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-3 sm:py-4 border-b-2 transition-colors ${
                     activeTab === tab.id
@@ -1700,7 +1704,12 @@ Return ONLY this JSON, no markdown, no explanation:
               </button>
             </div>
             
-            <form onSubmit={handleCreateTrip} className="p-4 space-y-4">
+            <form onSubmit={handleCreateTrip} noValidate className="p-4 space-y-4">
+              {tripFormError && (
+                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {tripFormError}
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('Trip Name')}</label>
                 <input
@@ -1906,7 +1915,19 @@ Return ONLY this JSON, no markdown, no explanation:
         </div>
       )}
               {/* Main Content */}
-      <main role="main" className={`overflow-x-hidden ${activeTab === 'home' && !showTripHome ? '' : 'max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 py-4 sm:py-8'}`}>
+      <main role="main" className={`overflow-x-hidden flex-1 w-full ${activeTab === 'home' && !showTripHome ? '' : 'max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 py-4 sm:py-5'}`}>
+        {(showTripHome || activeTab !== 'home') && (
+          <div className="mb-4 flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => { setActiveTab('home'); setShowTripHome(false); }}
+              className="flex-shrink-0 rounded-lg bg-purple-100 px-3 py-1.5 text-sm font-medium text-purple-700 hover:bg-purple-200"
+            >
+              ← {t('All Trips')}
+            </button>
+            {currentTrip && <span className="truncate text-sm text-gray-500">{currentTrip.name}</span>}
+          </div>
+        )}
         {activeTab === 'home' && !showTripHome && (
           <LandingPage
             trips={trips}
@@ -1945,6 +1966,13 @@ Return ONLY this JSON, no markdown, no explanation:
       {/* Global Footer */}
       <AppFooter />
 
+      {syncing && (
+        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-full bg-white px-3 py-2 shadow-lg border border-gray-200" role="status">
+          <RefreshCw className="w-4 h-4 text-purple-600 animate-spin" />
+          <span className="text-sm text-gray-700">{t('Syncing...')}</span>
+        </div>
+      )}
+
       <InstallPrompt />
       <AiAgent currentTrip={currentTrip} onScheduleAdded={() => setActiveTab('schedule')} />
 
@@ -1967,6 +1995,19 @@ Return ONLY this JSON, no markdown, no explanation:
           onTripUpdated={(updated) => {
             setTrips(prev => prev.map(t => t.id === updated.id ? updated : t));
             if (sharingTrip.id === updated.id) setSharingTrip(updated);
+          }}
+          onTripJoined={async (joined) => {
+            // Load the joined trip straight away instead of leaving the
+            // user to press Sync (which synced their previous trip).
+            setTrips(prev => prev.some(t => t.id === joined.id)
+              ? prev.map(t => t.id === joined.id ? joined : t)
+              : [...prev, joined]);
+            setCurrentTripId(joined.id);
+            tripStorage.setCurrent(joined.id);
+            setActiveTab('home');
+            setShowTripHome(true);
+            await runSync(joined.id, false);
+            setSharingTrip(null);
           }}
         />
       )}

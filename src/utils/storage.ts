@@ -20,6 +20,8 @@ const KEYS = {
   TRAVEL_INFO: 'tripplanner_travel_info',
   CURRENT_TRIP: 'tripplanner_current_trip',
   LAST_SYNC_TIME: 'tripplanner_last_sync_time',
+  LAST_SYNC_BY_TRIP: 'tripplanner_last_sync_by_trip',
+  NO_INDEX_UNTIL: 'tripplanner_no_index_until',
 };
 
 // Generic storage helpers
@@ -43,6 +45,8 @@ function clearAllTripDataFromStorage() {
   saveToStorage(KEYS.SHOPPING, []);
   saveToStorage(KEYS.TRAVEL_INFO, []);
   localStorage.removeItem(KEYS.CURRENT_TRIP);
+  localStorage.removeItem(KEYS.LAST_SYNC_TIME);
+  localStorage.removeItem(KEYS.LAST_SYNC_BY_TRIP);
 }
 
 function cleanData<T>(data: T): T {
@@ -53,13 +57,54 @@ function getCurrentUserId(): string | null {
   return auth.currentUser?.uid ?? null;
 }
 
-function getLastSyncTimestamp(): number {
-  const value = Number(localStorage.getItem(KEYS.LAST_SYNC_TIME) ?? '0');
-  return Number.isFinite(value) ? value : 0;
+// Sync timestamps are per trip: a single global timestamp meant that
+// syncing trip A (which stamps "now") made the first sync of a newly
+// joined trip B fetch only items changed after that moment, so B's
+// existing items never loaded. A trip with no recorded timestamp
+// gets a full fetch (0), then incremental fetches after that.
+function getLastSyncTimestamp(tripId: string): number {
+  try {
+    const map = JSON.parse(localStorage.getItem(KEYS.LAST_SYNC_BY_TRIP) ?? '{}') as Record<string, number>;
+    const value = Number(map[tripId] ?? 0);
+    return Number.isFinite(value) ? value : 0;
+  } catch {
+    return 0;
+  }
 }
 
-function setLastSyncTimestamp(timestamp: number): void {
+function setLastSyncTimestamp(tripId: string, timestamp: number): void {
+  try {
+    const map = JSON.parse(localStorage.getItem(KEYS.LAST_SYNC_BY_TRIP) ?? '{}') as Record<string, number>;
+    map[tripId] = timestamp;
+    localStorage.setItem(KEYS.LAST_SYNC_BY_TRIP, JSON.stringify(map));
+  } catch {
+    // ignore storage errors; next sync just does a full fetch
+  }
   localStorage.setItem(KEYS.LAST_SYNC_TIME, String(timestamp));
+}
+
+// If the composite (tripId, updatedAt) index is missing, every
+// incremental query fails first and then falls back to a full fetch,
+// doubling the requests on every sync. Remember that per collection
+// for a week and go straight to the full fetch; after that, retry the
+// incremental query in case the index has been created since.
+function incrementalQueryKnownBroken(collectionName: string): boolean {
+  try {
+    const map = JSON.parse(localStorage.getItem(KEYS.NO_INDEX_UNTIL) ?? '{}') as Record<string, number>;
+    return Number(map[collectionName] ?? 0) > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function rememberIncrementalQueryBroken(collectionName: string): void {
+  try {
+    const map = JSON.parse(localStorage.getItem(KEYS.NO_INDEX_UNTIL) ?? '{}') as Record<string, number>;
+    map[collectionName] = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    localStorage.setItem(KEYS.NO_INDEX_UNTIL, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
 }
 
 function ensureTripOwnership(trip: Trip): Trip {
@@ -88,37 +133,45 @@ function getTripIdsForCurrentUser(): string[] {
 async function getTripCollectionDocs(collectionName: string, tripId: string, lastSyncTime: number) {
   const baseQuery = query(collection(db, collectionName), where('tripId', '==', tripId));
 
-  if (lastSyncTime <= 0) {
-    return getDocs(baseQuery);
+  if (lastSyncTime <= 0 || incrementalQueryKnownBroken(collectionName)) {
+    return { snap: await getDocs(baseQuery), full: true };
   }
 
   try {
-    return await getDocs(query(
+    const snap = await getDocs(query(
       collection(db, collectionName),
       where('tripId', '==', tripId),
       where('updatedAt', '>', lastSyncTime)
     ));
+    return { snap, full: false };
   } catch (error: any) {
     const errorText = String(error ?? '');
     const needsIndex = errorText.includes('index') || errorText.includes('FAILED_PRECONDITION') || errorText.includes('failed-precondition');
 
     if (needsIndex) {
       console.warn(`Firestore index missing for ${collectionName}; falling back to full trip fetch.`);
-      return getDocs(baseQuery);
+      rememberIncrementalQueryBroken(collectionName);
+      return { snap: await getDocs(baseQuery), full: true };
     }
 
     throw error;
   }
 }
 
-function saveTripToFirestore(trip: Trip) {
+function saveTripToFirestore(trip: Trip): Promise<void> {
   try {
     const safeTrip = ensureTripOwnership(trip);
-    const updatedTrip = { ...safeTrip, updatedAt: safeTrip.updatedAt ?? Date.now() };
+    const updatedTrip = { ...safeTrip, updatedAt: Date.now() };
     const ref = doc(collection(db, 'trips'), updatedTrip.id);
-    void setDoc(ref, cleanData(updatedTrip), { merge: true });
+    // Returned so callers that must not race the write (joining a shared
+    // trip, where the next sync queries by sharedWith) can await it.
+    // Other callers ignore the promise, as before.
+    return setDoc(ref, cleanData(updatedTrip), { merge: true }).catch((e) => {
+      console.error('Failed to save trip to Firestore', e);
+    });
   } catch (e) {
     console.error('Failed to save trip to Firestore', e);
+    return Promise.resolve();
   }
 }
 
@@ -133,7 +186,7 @@ function deleteTripFromFirestore(id: string) {
 
 function saveScheduleToFirestore(item: ScheduleItem) {
   try {
-    const updatedItem = { ...item, updatedAt: item.updatedAt ?? Date.now() };
+    const updatedItem = { ...item, updatedAt: Date.now() };
     const ref = doc(collection(db, 'schedules'), updatedItem.id);
     void setDoc(ref, updatedItem, { merge: true });
   } catch (e) {
@@ -152,7 +205,7 @@ function deleteScheduleFromFirestore(id: string) {
 
 function saveExpenseToFirestore(expense: Expense) {
   try {
-    const updatedExpense = { ...expense, updatedAt: expense.updatedAt ?? Date.now() };
+    const updatedExpense = { ...expense, updatedAt: Date.now() };
     const ref = doc(collection(db, 'expenses'), updatedExpense.id);
     void setDoc(ref, updatedExpense, { merge: true });
   } catch (e) {
@@ -171,7 +224,7 @@ function deleteExpenseFromFirestore(id: string) {
 
 function saveShoppingToFirestore(item: ShoppingItem) {
   try {
-    const updatedItem = { ...item, updatedAt: item.updatedAt ?? Date.now() };
+    const updatedItem = { ...item, updatedAt: Date.now() };
     const ref = doc(collection(db, 'shoppingItems'), updatedItem.id);
     void setDoc(ref, updatedItem, { merge: true });
   } catch (e) {
@@ -190,7 +243,7 @@ function deleteShoppingFromFirestore(id: string) {
 
 function saveTravelInfoToFirestore(info: TravelInfo) {
   try {
-    const updatedInfo = { ...info, updatedAt: info.updatedAt ?? Date.now() };
+    const updatedInfo = { ...info, updatedAt: Date.now() };
     const ref = doc(collection(db, 'travelInfo'), updatedInfo.id);
     void setDoc(ref, updatedInfo, { merge: true });
   } catch (e) {
@@ -219,7 +272,7 @@ export const tripStorage = {
       : [];
   },
 
-  save: (trip: Trip): void => {
+  save: (trip: Trip): Promise<void> => {
     const safeTrip = ensureTripOwnership(trip);
     const trips = getFromStorage<Trip>(KEYS.TRIPS);
     const index = trips.findIndex((t) => t.id === safeTrip.id);
@@ -229,7 +282,7 @@ export const tripStorage = {
       trips.push(safeTrip);
     }
     saveToStorage(KEYS.TRIPS, trips);
-    saveTripToFirestore(safeTrip);
+    return saveTripToFirestore(safeTrip);
   },
 
   delete: (id: string): void => {
@@ -360,7 +413,10 @@ export const travelInfoStorage = {
 // --- Cloud sync helpers ---
 
 async function loadTripsFromFirestoreForUser(userId: string): Promise<Trip[]> {
-  const ownedSnap = await getDocs(query(collection(db, 'trips'), where('userId', '==', userId)));
+  const [ownedSnap, sharedSnap] = await Promise.all([
+    getDocs(query(collection(db, 'trips'), where('userId', '==', userId))),
+    getDocs(query(collection(db, 'trips'), where('sharedWith', 'array-contains', userId))),
+  ]);
   const trips: Trip[] = [];
 
   ownedSnap.forEach((docSnap) => {
@@ -368,7 +424,6 @@ async function loadTripsFromFirestoreForUser(userId: string): Promise<Trip[]> {
     trips.push({ ...data, id: docSnap.id, userId: data.userId || userId });
   });
 
-  const sharedSnap = await getDocs(query(collection(db, 'trips'), where('sharedWith', 'array-contains', userId)));
   sharedSnap.forEach((docSnap) => {
     const data = docSnap.data() as Trip;
     if (!trips.find((trip) => trip.id === docSnap.id)) {
@@ -382,8 +437,34 @@ async function loadTripsFromFirestoreForUser(userId: string): Promise<Trip[]> {
 /**
  * Refresh the trip list from Firestore, then optionally merge the active trip's item data.
  * This keeps manual sync reliable for newly created trips without reloading every dataset.
+ *
+ * All independent fetches (trip list, trip doc, the four item
+ * collections) run in parallel: previously they were three sequential
+ * stages and the trip doc was fetched twice, so a manual sync took
+ * roughly three network round trips instead of one.
  */
-export async function syncFromFirestore(tripId?: string, forceFullTripList = false): Promise<void> {
+// Coalesce identical concurrent syncs (focus + visibilitychange fire
+// together) and serialise different ones so they cannot race each
+// other's localStorage writes.
+const syncsInFlight = new Map<string, Promise<void>>();
+let syncQueue: Promise<void> = Promise.resolve();
+
+export function syncFromFirestore(tripId?: string, forceFullTripList = false): Promise<void> {
+  const key = `${tripId ?? ''}|${forceFullTripList}`;
+  const existing = syncsInFlight.get(key);
+  if (existing) return existing;
+
+  const run = () => syncFromFirestoreInner(tripId, forceFullTripList);
+  const promise = syncQueue.then(run, run);
+  syncQueue = promise.catch(() => undefined);
+  syncsInFlight.set(key, promise);
+  void promise.finally(() => {
+    if (syncsInFlight.get(key) === promise) syncsInFlight.delete(key);
+  });
+  return promise;
+}
+
+async function syncFromFirestoreInner(tripId?: string, forceFullTripList = false): Promise<void> {
   const userId = getCurrentUserId();
   if (!userId) {
     clearAllTripDataFromStorage();
@@ -391,87 +472,88 @@ export async function syncFromFirestore(tripId?: string, forceFullTripList = fal
   }
 
   const targetTripId = tripId || localStorage.getItem(KEYS.CURRENT_TRIP) || null;
-  const lastSyncTime = getLastSyncTimestamp();
+  const lastSyncTime = targetTripId ? getLastSyncTimestamp(targetTripId) : 0;
+  // Stamp with the start time, not completion, so an edit made on
+  // another device while this sync is in flight is not skipped by
+  // the next incremental sync.
+  const syncStartedAt = Date.now();
 
   try {
-    if (forceFullTripList || !targetTripId) {
-      const trips = await loadTripsFromFirestoreForUser(userId);
-      saveToStorage(KEYS.TRIPS, trips);
+    // allSettled so one failing fetch (e.g. access to a shared trip was
+    // revoked) does not discard the results that did arrive.
+    const [tripsResult, tripDocResult, schedulesResult, expensesResult, shoppingResult, infoResult] = await Promise.allSettled([
+      forceFullTripList || !targetTripId
+        ? loadTripsFromFirestoreForUser(userId)
+        : Promise.resolve(null),
+      targetTripId
+        ? getDoc(doc(collection(db, 'trips'), targetTripId))
+        : Promise.resolve(null),
+      targetTripId ? getTripCollectionDocs('schedules', targetTripId, lastSyncTime) : Promise.resolve(null),
+      targetTripId ? getTripCollectionDocs('expenses', targetTripId, lastSyncTime) : Promise.resolve(null),
+      targetTripId ? getTripCollectionDocs('shoppingItems', targetTripId, lastSyncTime) : Promise.resolve(null),
+      targetTripId ? getTripCollectionDocs('travelInfo', targetTripId, lastSyncTime) : Promise.resolve(null),
+    ]);
+    for (const result of [tripsResult, tripDocResult, schedulesResult, expensesResult, shoppingResult, infoResult]) {
+      if (result.status === 'rejected') console.error('Part of sync failed', result.reason);
+    }
+    const trips = tripsResult.status === 'fulfilled' ? tripsResult.value : null;
+    const tripDoc = tripDocResult.status === 'fulfilled' ? tripDocResult.value : null;
+    const collections = [schedulesResult, expensesResult, shoppingResult, infoResult]
+      .map((result) => (result.status === 'fulfilled' ? result.value : null));
+    const [schedulesData, expensesData, shoppingData, infoData] = collections;
 
-      if (targetTripId && !trips.some((trip) => trip.id === targetTripId)) {
+    if (trips) {
+      saveToStorage(KEYS.TRIPS, trips);
+      if (targetTripId && !trips.some((trip) => trip.id === targetTripId) && !tripDoc?.exists()) {
         localStorage.removeItem(KEYS.CURRENT_TRIP);
       }
     }
 
-    if (targetTripId) {
-      const tripSnap = await getDoc(doc(collection(db, 'trips'), targetTripId));
-      if (tripSnap.exists()) {
-        const tripData = tripSnap.data() as Trip;
-        const trips = getFromStorage<Trip>(KEYS.TRIPS);
-        const existingIndex = trips.findIndex((trip) => trip.id === targetTripId);
-        const mergedTrip: Trip = {
-          ...tripData,
-          id: tripSnap.id,
-          userId: tripData.userId || userId,
-        };
-
-        if (existingIndex >= 0) {
-          trips[existingIndex] = mergedTrip;
-        } else {
-          trips.push(mergedTrip);
-        }
-
-        saveToStorage(KEYS.TRIPS, trips);
-      }
-
-      const [tripDoc, schedulesSnap, expensesSnap, shoppingSnap, infoSnap] = await Promise.all([
-        getDoc(doc(collection(db, 'trips'), targetTripId)),
-        getTripCollectionDocs('schedules', targetTripId, lastSyncTime),
-        getTripCollectionDocs('expenses', targetTripId, lastSyncTime),
-        getTripCollectionDocs('shoppingItems', targetTripId, lastSyncTime),
-        getTripCollectionDocs('travelInfo', targetTripId, lastSyncTime),
-      ]);
-
-      const schedules = schedulesSnap.docs.map((docSnap) => ({ ...(docSnap.data() as ScheduleItem), id: docSnap.id }));
-      const expenses = expensesSnap.docs.map((docSnap) => ({ ...(docSnap.data() as Expense), id: docSnap.id }));
-      const shoppingItems = shoppingSnap.docs.map((docSnap) => ({ ...(docSnap.data() as ShoppingItem), id: docSnap.id }));
-      const infoItems = infoSnap.docs.map((docSnap) => ({ ...(docSnap.data() as TravelInfo), id: docSnap.id }));
-
-      const currentTrip = tripDoc.exists() ? ({ ...(tripDoc.data() as Trip), id: tripDoc.id } as Trip) : null;
-      const savedSchedules = getFromStorage<ScheduleItem>(KEYS.SCHEDULES).filter((item) => item.tripId !== targetTripId);
-      const savedExpenses = getFromStorage<Expense>(KEYS.EXPENSES).filter((item) => item.tripId !== targetTripId);
-      const savedShopping = getFromStorage<ShoppingItem>(KEYS.SHOPPING).filter((item) => item.tripId !== targetTripId);
-      const savedInfo = getFromStorage<TravelInfo>(KEYS.TRAVEL_INFO).filter((item) => item.tripId !== targetTripId);
-
-      const mergedSchedules = lastSyncTime > 0 ? [...savedSchedules, ...schedules] : schedules;
-      const mergedExpenses = lastSyncTime > 0 ? [...savedExpenses, ...expenses] : expenses;
-      const mergedShopping = lastSyncTime > 0 ? [...savedShopping, ...shoppingItems] : shoppingItems;
-      const mergedInfo = lastSyncTime > 0 ? [...savedInfo, ...infoItems] : infoItems;
-
-      saveToStorage(KEYS.SCHEDULES, mergedSchedules);
-      saveToStorage(KEYS.EXPENSES, mergedExpenses);
-      saveToStorage(KEYS.SHOPPING, mergedShopping);
-      saveToStorage(KEYS.TRAVEL_INFO, mergedInfo);
-
-      if (currentTrip) {
-        const tripList = getFromStorage<Trip>(KEYS.TRIPS);
-        const tripIndex = tripList.findIndex((trip) => trip.id === currentTrip.id);
-        if (tripIndex >= 0) {
-          tripList[tripIndex] = currentTrip;
-          saveToStorage(KEYS.TRIPS, tripList);
-        }
-      }
-
-      setLastSyncTimestamp(Date.now());
+    if (!targetTripId) {
+      // No active trip: the refreshed list above is enough. Item data
+      // for listed trips is kept, so selecting one later does not need
+      // a full refetch.
       return;
     }
 
-    // If no active trip is selected, just refresh the trip list and clear stale item data.
-    saveToStorage(KEYS.SCHEDULES, []);
-    saveToStorage(KEYS.EXPENSES, []);
-    saveToStorage(KEYS.SHOPPING, []);
-    saveToStorage(KEYS.TRAVEL_INFO, []);
-    setLastSyncTimestamp(Date.now());
+    const schedules = (schedulesData?.snap.docs ?? []).map((docSnap) => ({ ...(docSnap.data() as ScheduleItem), id: docSnap.id }));
+    const expenses = (expensesData?.snap.docs ?? []).map((docSnap) => ({ ...(docSnap.data() as Expense), id: docSnap.id }));
+    const shoppingItems = (shoppingData?.snap.docs ?? []).map((docSnap) => ({ ...(docSnap.data() as ShoppingItem), id: docSnap.id }));
+    const infoItems = (infoData?.snap.docs ?? []).map((docSnap) => ({ ...(docSnap.data() as TravelInfo), id: docSnap.id }));
+
+    // Incremental sync only fetches items changed since lastSyncTime,
+    // so merge those over the saved copies by id instead of replacing
+    // the trip's items (which would drop every unchanged item). On a
+    // full fetch replace the trip's items so deletions made elsewhere
+    // propagate.
+    const mergeItems = <T extends { id: string; tripId: string }>(saved: T[], fetched: T[], full: boolean): T[] =>
+      full
+        ? [...saved.filter((item) => item.tripId !== targetTripId), ...fetched]
+        : [...saved.filter((item) => !fetched.some((f) => f.id === item.id)), ...fetched];
+
+    if (schedulesData) saveToStorage(KEYS.SCHEDULES, mergeItems(getFromStorage<ScheduleItem>(KEYS.SCHEDULES), schedules, schedulesData.full));
+    if (expensesData) saveToStorage(KEYS.EXPENSES, mergeItems(getFromStorage<Expense>(KEYS.EXPENSES), expenses, expensesData.full));
+    if (shoppingData) saveToStorage(KEYS.SHOPPING, mergeItems(getFromStorage<ShoppingItem>(KEYS.SHOPPING), shoppingItems, shoppingData.full));
+    if (infoData) saveToStorage(KEYS.TRAVEL_INFO, mergeItems(getFromStorage<TravelInfo>(KEYS.TRAVEL_INFO), infoItems, infoData.full));
+
+    if (tripDoc?.exists()) {
+      const tripData = tripDoc.data() as Trip;
+      const mergedTrip: Trip = { ...tripData, id: tripDoc.id, userId: tripData.userId || userId };
+      const tripList = getFromStorage<Trip>(KEYS.TRIPS);
+      const tripIndex = tripList.findIndex((trip) => trip.id === mergedTrip.id);
+      if (tripIndex >= 0) {
+        tripList[tripIndex] = mergedTrip;
+      } else {
+        tripList.push(mergedTrip);
+      }
+      saveToStorage(KEYS.TRIPS, tripList);
+    }
+
+    // Only advance the incremental watermark when every collection
+    // arrived, otherwise the missing ones would never be refetched.
+    if (collections.every(Boolean)) {
+      setLastSyncTimestamp(targetTripId, syncStartedAt);
+    }
   } catch (e) {
     console.error('Failed to sync from Firestore', e);
   }

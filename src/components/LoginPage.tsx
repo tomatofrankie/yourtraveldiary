@@ -169,7 +169,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 setIdentifier(e.target.value);
                 setStatus(null);
               }}
-              placeholder="Enter your email or username (test)"
+              placeholder="Enter your email or username"
               className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-transparent transition-colors ${
                 status?.type === 'error' ? 'border-red-300 bg-red-50' : 'border-gray-300'
               }`}
@@ -197,7 +197,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                   setPassword(e.target.value);
                   setStatus(null);
                 }}
-                placeholder={mode === 'login' ? 'Enter your password (test123)' : 'Create a password'}
+                placeholder={mode === 'login' ? 'Enter your password' : 'Create a password'}
                 className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-transparent transition-colors pr-12 ${
                   status?.type === 'error' ? 'border-red-300 bg-red-50' : 'border-gray-300'
                 }`}

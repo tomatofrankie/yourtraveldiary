@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, Send, Bot, ChevronDown, Key, Plus, Check } from 'lucide-react';
 import { Trip, ScheduleItem, Expense, ShoppingItem, TravelInfo } from '../types';
-import { auth, db } from '../utils/firebase';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { auth } from '../utils/firebase';
 import { scheduleStorage, generateId, expenseStorage, shoppingStorage, travelInfoStorage } from '../utils/storage';
+import { callAi, loadOwnKey, saveOwnKey, clearOwnKey, AiError } from '../utils/aiClient';
+import { useTranslation } from '../utils/i18n';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -12,6 +13,7 @@ interface Message {
 }
 
 interface ScheduleProposal {
+  kind: 'activity';
   location: string;
   date: string;
   timeFrom: string;
@@ -19,33 +21,36 @@ interface ScheduleProposal {
   category: ScheduleItem['category'];
   notes: string;
 }
+interface ExpenseProposal { kind:'expense'; item:string; price:string; currency:string; date:string; category:Expense['category']; whoPaid:string }
+interface ShoppingProposal { kind:'shopping'; name:string; category:string; link:string }
+interface InfoProposal { kind:'travel-info'; infoType:TravelInfo['type']; name:string; date:string; notes:string }
+type Proposal = ScheduleProposal | ExpenseProposal | ShoppingProposal | InfoProposal;
+
+const QUICK_ACTIONS = [
+  'Suggest activities for my trip',
+  'Fill gaps in my schedule',
+  'Rainy-day ideas',
+  'Check my spending',
+  'What should I book in advance?',
+];
+
+function travellerNamesFor(trip: Trip): string[] {
+  const names = new Set<string>();
+  try {
+    (JSON.parse(localStorage.getItem(`travellers_${trip.id}`) || '[]') as string[]).forEach(n => n && names.add(n));
+    (JSON.parse(localStorage.getItem('tripplanner_expenses') || '[]') as Expense[])
+      .filter(e => e.tripId === trip.id && e.whoPaid).forEach(e => names.add(e.whoPaid as string));
+  } catch { /* ignore */ }
+  return [...names];
+}
 
 interface AiAgentProps {
   currentTrip: Trip | null;
   onScheduleAdded?: () => void;
 }
 
-const GROQ_KEY_STORAGE = 'groq_api_key';
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
 const CATEGORIES = ['food', 'shopping', 'hotel', 'transportation', 'attraction', 'other'] as const;
 
-async function saveKeyToFirestore(uid: string, key: string) {
-  try {
-    await setDoc(doc(db, 'userProfiles', uid), { groqKey: key }, { merge: true });
-  } catch (e) {
-    console.error('[AiAgent] Firestore save failed:', e);
-  }
-}
-
-async function loadKeyFromFirestore(uid: string): Promise<string | null> {
-  try {
-    const snap = await getDoc(doc(db, 'userProfiles', uid));
-    return snap.data()?.groqKey ?? null;
-  } catch (e) {
-    console.error('[AiAgent] Firestore load failed:', e);
-    return null;
-  }
-}
 
 function buildSystemContext(trip: Trip): string {
   const schedules: ScheduleItem[] = JSON.parse(localStorage.getItem('tripplanner_schedules') || '[]')
@@ -65,9 +70,13 @@ function buildSystemContext(trip: Trip): string {
     ? schedules.map(s => `  - ${s.date} ${s.timeFrom}${s.timeTo ? '–' + s.timeTo : ''}: ${s.location} [${s.category}]`).join('\n')
     : '  (none)';
 
-  const expenseText = Object.entries(
+  const expenseTotals = Object.entries(
     expenses.reduce((acc, e) => { acc[e.currency] = (acc[e.currency] || 0) + e.price; return acc; }, {} as Record<string, number>)
-  ).map(([c, t]) => `${c} ${(t as number).toFixed(2)}`).join(', ') || '(none)';
+  ).map(([c, t]) => `${c} ${(t as number).toFixed(2)}`).join(', ');
+  const expenseText = expenses.length
+    ? expenses.map(e => `  - ${e.date}: ${e.item} — ${e.currency} ${e.price.toFixed(2)} [${e.category}]${e.whoPaid ? ` (paid by ${e.whoPaid})` : ''}`).join('\n')
+      + `\n  Totals by currency: ${expenseTotals}`
+    : '  (none)';
 
   const shoppingText = shoppingData.length
     ? shoppingData.map(s => `  - ${s.name}${s.link ? ' (' + s.link + ')' : ''}`).join('\n')
@@ -80,7 +89,7 @@ function buildSystemContext(trip: Trip): string {
   return `You are a helpful AI travel assistant for the trip planning app "Our Travel Diary".
 Trip: ${trip.name} | Destinations: ${destinations} | Dates: ${trip.startDate} to ${trip.endDate}
 Schedule:\n${scheduleText}
-Expenses: ${expenseText}
+Expenses already saved in the app (these are the ONLY expenses that count):\n${expenseText}
 Travel info:\n${infoText}
 
 Shopping items:\n${shoppingText}
@@ -98,7 +107,8 @@ CHOICES:
 
 When the user selects an [ADD] choice, respond with ONLY a single JSON object, no other text:
 Activity: {"type":"activity","location":"Name","date":"YYYY-MM-DD","timeFrom":"HH:MM","timeTo":"HH:MM","category":"food|shopping|hotel|transportation|attraction|other","notes":""}
-Expense: {"type":"expense","item":"description","price":10.50,"currency":"USD","date":"YYYY-MM-DD","category":"other"}
+Expense: {"type":"expense","item":"description","price":10.50,"currency":"USD","date":"YYYY-MM-DD","category":"food|shopping|hotel|transportation|attraction|other"}
+For expenses always pick the most sensible category (meals/drinks/snacks = "food", tickets/entry = "attraction", fares/fuel/rental = "transportation", lodging = "hotel", purchases/souvenirs = "shopping"); only use "other" when nothing else fits — never default to "other".
 Shopping: {"type":"shopping","name":"item name","category":"category","link":""}
 Travel info: {"type":"travel-info","infoType":"hotel|flight|car-rental|restaurant","name":"name","date":"YYYY-MM-DD","notes":""}
 
@@ -106,79 +116,135 @@ When the user selects a [BOOK] choice, respond with ONLY a JSON object with a bo
 {"type":"booking","url":"https://...","name":"Place name"}
 
 When the user selects an [ASK] choice, respond with a normal helpful text answer, NO JSON.
-IMPORTANT: Whenever you mention an official website, booking site, or any URL, ALWAYS include the full URL inline in your response (e.g. "Visit the official site: https://www.louvre.fr"). Never say "check the official site" without providing the actual URL.
+IMPORTANT formatting and accuracy rules:
+- Do NOT use markdown tables. Use short plain lines or simple "- " bullet lists instead.
+- Do NOT include any URLs or booking links in your reply text. Booking is handled by [BOOK] choice buttons, which open a maps search for the place; just name the place/website without a link.
+- Anything you propose (activity, expense, shopping item, travel info) is NOT added until the user reviews and confirms it. If the user cancels a proposal, it was never added — never count it, mention it as saved, or include it in totals.
+- For spending/budget questions, use ONLY the "Expenses already saved" data above (itemised list and totals). Never invent expenses and never include unconfirmed or cancelled proposals from the chat history.
 ONLY ONE JSON object per response. Use dates within the trip range (${trip.startDate} to ${trip.endDate}). Answer in the same language the user writes in.`;
 }
 
-async function callGroq(apiKey: string, history: Message[], userText: string, trip: Trip): Promise<string> {
-  const systemContext = buildSystemContext(trip);
-  const messages = [
-    { role: 'system', content: systemContext },
-    ...history.map(m => ({ role: m.role, content: m.text })),
-    { role: 'user', content: userText },
-  ];
+// Parse a CHOICES block out of an AI response. Tolerant of how the model
+// actually formats it: numbered ("1. [ADD] foo"), bulleted ("- [ADD] foo",
+// "* [BOOK] bar", "• [ASK] baz"), bare tagged lines ("[ADD] foo"), a bold
+// heading ("**CHOICES:**"), a fullwidth colon ("CHOICES："), or untagged
+// list lines inside the block. Raw CHOICES / [TAG] lines must never leak
+// into the visible text.
+export function parseChoices(text: string): { text: string; choices: { label: string; tag: 'ADD' | 'ASK' | 'BOOK' }[] } {
+  const choices: { label: string; tag: 'ADD' | 'ASK' | 'BOOK' }[] = [];
+  const kept: string[] = [];
+  let inChoices = false;
+  let blankAfterChoices = false;
 
-  const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-  const res = isDev
-    ? await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-        body: JSON.stringify({ model: GROQ_MODEL, messages }),
-      })
-    : await fetch('/.netlify/functions/groq-proxy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey, messages, model: GROQ_MODEL }),
-      });
+  const headingRe = /^\s*(?:\*\*|__)?\s*CHOICES\s*(?:\*\*|__)?\s*[:：]?\s*(?:\*\*|__)?\s*$/i;
+  const headingInlineRe = /^\s*(?:\*\*|__)?\s*CHOICES\s*(?:\*\*|__)?\s*[:：]\s*(.+)$/i;
+  // Optional list marker, then a [TAG], then the label.
+  const taggedLineRe = /^\s*(?:[-*•·]|\d+\s*[.)、])?\s*(?:\*\*|__)?\[(ADD|ASK|BOOK)\](?:\*\*|__)?\s*[:：]?\s*(.+?)\s*$/i;
+  const plainListLineRe = /^\s*(?:[-*•·]|\d+\s*[.)、])\s+(.+?)\s*$/;
 
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+  const cleanLabel = (s: string) => s.replace(/^\*\*(.+)\*\*$/, '$1').replace(/^__(.+)__$/, '$1').trim();
+  const addTagged = (raw: string): boolean => {
+    const m = raw.match(taggedLineRe);
+    if (!m) return false;
+    const label = cleanLabel(m[2]);
+    if (label) choices.push({ label, tag: m[1].toUpperCase() as 'ADD' | 'ASK' | 'BOOK' });
+    return true;
+  };
+
+  for (const line of text.split('\n')) {
+    const inline = line.match(headingInlineRe);
+    if (headingRe.test(line) || inline) {
+      inChoices = true;
+      blankAfterChoices = false;
+      // "CHOICES: - [ADD] foo" — first choice on the heading line itself.
+      if (inline && !addTagged(inline[1])) {
+        const plain = inline[1].match(plainListLineRe);
+        if (plain) choices.push({ label: cleanLabel(plain[1]), tag: 'ASK' });
+      }
+      continue;
+    }
+    // A tagged choice line becomes a button wherever it appears (inside a
+    // CHOICES block or stray), so [ADD]/[ASK]/[BOOK] never shows as text.
+    if (addTagged(line)) {
+      inChoices = true;
+      continue;
+    }
+    if (inChoices) {
+      if (!line.trim()) {
+        if (choices.length) blankAfterChoices = true;
+        continue;
+      }
+      // Untagged list lines inside the block are still choices (ASK).
+      const plain = !blankAfterChoices && line.match(plainListLineRe);
+      if (plain) {
+        choices.push({ label: cleanLabel(plain[1]), tag: 'ASK' });
+        continue;
+      }
+      inChoices = false; // ordinary prose after the block
+    }
+    kept.push(line);
   }
-  const data = await res.json();
-  return data.choices?.[0]?.message?.content ?? 'No response received.';
-}
 
-// Parse "CHOICES:\n1. [ADD] foo\n2. [ASK] bar" out of AI response
-function parseChoices(text: string): { text: string; choices: { label: string; tag: 'ADD' | 'ASK' | 'BOOK' }[] } {
-  const choicesMatch = text.match(/CHOICES:\s*\n((?:\d+\..+\n?)+)/i);
-  if (!choicesMatch) return { text, choices: [] };
-  const choices = choicesMatch[1]
-    .split('\n')
-    .map(l => l.replace(/^\d+\.\s*/, '').trim())
-    .filter(Boolean)
-    .map(l => {
-      const tagMatch = l.match(/^\[(ADD|ASK|BOOK)\]\s*/i);
-      const tag = (tagMatch?.[1]?.toUpperCase() ?? 'ASK') as 'ADD' | 'ASK' | 'BOOK';
-      const label = l.replace(/^\[(ADD|ASK|BOOK)\]\s*/i, '').trim();
-      return { label, tag };
-    });
-  const cleanText = text.replace(/CHOICES:\s*\n((?:\d+\..+\n?)+)/i, '').trim();
+  const cleanText = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return { text: cleanText, choices };
 }
 
 function renderSegment(segment: string, key: number) {
-  if (segment.startsWith('**') && segment.endsWith('**'))
-    return <strong key={key}>{segment.slice(2, -2)}</strong>;
-  if (/^https?:\/\//.test(segment))
-    return <a key={key} href={segment} target="_blank" rel="noopener noreferrer" className="text-purple-600 underline break-all">{segment}</a>;
+  const bold = segment.match(/^(?:\*\*|__)(.+)(?:\*\*|__)$/);
+  if (bold) return <strong key={key}>{bold[1]}</strong>;
+  const italic = segment.match(/^(?:\*|_)(.+)(?:\*|_)$/);
+  if (italic) return <em key={key}>{italic[1]}</em>;
+  const code = segment.match(/^`(.+)`$/);
+  if (code) return <code key={key} className="bg-gray-200 rounded px-0.5">{code[1]}</code>;
+  const link = segment.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+  if (link)
+    return <a key={key} href={link[2]} target="_blank" rel="noopener noreferrer" className="text-purple-600 underline break-all">{link[1]}</a>;
+  const url = segment.match(/^(https?:\/\/[^\s]+?)([.,;:!?]*)$/);
+  if (url)
+    return (
+      <span key={key}>
+        <a href={url[1]} target="_blank" rel="noopener noreferrer" className="text-purple-600 underline break-all">{url[1]}</a>
+        {url[2]}
+      </span>
+    );
   return segment;
 }
 
-function renderText(text: string) {
+export function renderText(text: string) {
   return text.split('\n').map((line, i) => {
-    const segments = line.split(/(\*\*[^*]+\*\*|https?:\/\/[^\s]+)/g);
-    const isBullet = line.trimStart().startsWith('- ') || line.trimStart().startsWith('• ');
-    const content = (isBullet ? segments.slice(1) : segments).map((s, j) => renderSegment(s, j));
+    const trimmed = line.trim();
+    if (!trimmed) return null;
+    // Markdown table separator row (|---|---|) — drop it.
+    if (trimmed.includes('|') && trimmed.includes('-') && /^\|?[\s:|-]+\|?$/.test(trimmed)) return null;
+
+    let content = trimmed;
+    let isBullet = false;
+    let isHeading = false;
+    if (trimmed.startsWith('|')) {
+      // Markdown table row -> readable "cell · cell" line.
+      const cells = trimmed.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim()).filter(Boolean);
+      if (!cells.length) return null;
+      content = cells.join(' · ');
+    } else {
+      const heading = content.match(/^#{1,6}\s+(.*)$/);
+      if (heading) { isHeading = true; content = heading[1]; }
+      const bullet = content.match(/^(?:[-*•·]|\d+\s*[.)、])\s+(.*)$/);
+      if (bullet) { isBullet = true; content = bullet[1]; }
+    }
+
+    const segments = content
+      .split(/(\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|(?<![\w])_[^_\n]+_(?![\w])|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|`[^`]+`|https?:\/\/[^\s]+)/g)
+      .filter(Boolean);
     return (
-      <p key={i} className={`${isBullet ? 'pl-3' : ''} ${i > 0 ? 'mt-1' : ''}`}>
-        {isBullet ? '• ' : ''}{content}
+      <p key={i} className={`${isBullet ? 'pl-3' : ''} ${isHeading ? 'font-semibold' : ''} ${i > 0 ? 'mt-1' : ''}`}>
+        {isBullet ? '• ' : ''}{segments.map((s, j) => renderSegment(s, j))}
       </p>
     );
-  });
+  }).filter(Boolean);
 }
 
 export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [keyInput, setKeyInput] = useState('');
@@ -186,9 +252,8 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [keyLoading, setKeyLoading] = useState(true);
   const [error, setError] = useState('');
-  const [proposal, setProposal] = useState<ScheduleProposal | null>(null);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
   const [savedMsg, setSavedMsg] = useState('');
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const dragging = useRef(false);
@@ -238,34 +303,17 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
   }, [open]);
 
   useEffect(() => {
+    // Load the user's own key if they saved one (advanced). The chat works
+    // without it via the server-side key.
+    let cancelled = false;
     const load = async () => {
-      const loadForUser = async (user: import('firebase/auth').User) => {
-        const key = await loadKeyFromFirestore(user.uid);
-        if (key) setApiKey(key);
-        // clear any stale key left by a previous account
-        else localStorage.removeItem(GROQ_KEY_STORAGE);
-        setKeyLoading(false);
-      };
-
-      if (auth.currentUser) {
-        await loadForUser(auth.currentUser);
-        return;
-      }
-
-      const unsub = auth.onAuthStateChanged(async user => {
-        unsub();
-        if (user) {
-          await loadForUser(user);
-        } else {
-          // not logged in — fall back to local storage
-          const local = localStorage.getItem(GROQ_KEY_STORAGE);
-          if (local) setApiKey(local);
-          setKeyLoading(false);
-        }
-      });
-      setTimeout(() => { setKeyLoading(false); unsub(); }, 5000);
+      const key = await loadOwnKey();
+      if (!cancelled && key) setApiKey(key);
     };
-    load();
+    if (auth.currentUser) { void load(); return () => { cancelled = true; }; }
+    const unsub = auth.onAuthStateChanged(user => { if (user) { unsub(); void load(); } });
+    const timer = setTimeout(() => { unsub(); }, 5000);
+    return () => { cancelled = true; clearTimeout(timer); unsub(); };
   }, []);
 
   useEffect(() => {
@@ -278,30 +326,39 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
     setApiKey(trimmed);
     setKeyInput('');
     setShowKeySetup(false);
-    setKeyLoading(false);
-    const user = auth.currentUser;
-    if (user) {
-      await saveKeyToFirestore(user.uid, trimmed);
-      localStorage.removeItem(GROQ_KEY_STORAGE); // keep key in Firestore only
-    } else {
-      localStorage.setItem(GROQ_KEY_STORAGE, trimmed); // no account — store locally
-    }
+    await saveOwnKey(trimmed);
+  };
+
+  const removeKey = async () => {
+    setApiKey('');
+    setKeyInput('');
+    await clearOwnKey();
   };
 
   const send = async (overrideText?: string) => {
     const text = (overrideText ?? input).trim();
     if (!text || loading || !currentTrip) return;
-    if (!apiKey) { setShowKeySetup(true); return; }
 
     const userMsg: Message = { role: 'user', text: text.replace(/^\[(ADD|BOOK)\]\s*/i, '') };
-    setMessages(prev => [...prev, userMsg]);
+    // Sending a new message discards any open proposal — record that it was
+    // cancelled (in the visible chat and the history sent to the model) so
+    // later answers never treat it as added.
+    const history: Message[] = proposal
+      ? [...messages, { role: 'assistant', text: t('Cancelled — nothing was added.') }]
+      : messages;
+    setMessages([...history, userMsg]);
     setInput('');
     setLoading(true);
     setError('');
     setProposal(null);
 
     try {
-      const reply = await callGroq(apiKey, messages, text, currentTrip);
+      const reply = await callAi(
+        [{ role: 'system', content: buildSystemContext(currentTrip) },
+         ...history.map(m => ({ role: m.role, content: m.text })),
+         { role: 'user', content: text }],
+        { ownKey: apiKey || null },
+      );
 
       // Extract the first valid JSON object from the reply
       try {
@@ -309,15 +366,18 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
         if (jsonMatch) {
           const obj = JSON.parse(jsonMatch[0]);
 
-          if (obj.type === 'booking' && obj.url) {
-            window.open(obj.url, '_blank', 'noopener,noreferrer');
-            setMessages(prev => [...prev, { role: 'assistant', text: `Opening booking page for ${obj.name || obj.url}…` }]);
+          if (obj.type === 'booking' && (obj.name || obj.url)) {
+            // Never open a model-invented URL: search Maps for the place instead.
+            const query = encodeURIComponent([obj.name, currentTrip.destination].filter(Boolean).join(' '));
+            window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, '_blank', 'noopener,noreferrer');
+            setMessages(prev => [...prev, { role: 'assistant', text: `Opening Google Maps search for ${obj.name || 'that place'} — book via the official listing there.` }]);
             return;
           }
 
           if (obj.type === 'activity' && obj.location && obj.date && obj.timeFrom) {
-            setMessages(prev => [...prev, { role: 'assistant', text: 'Here\'s what I\'ll add to your schedule:' }]);
+            setMessages(prev => [...prev, { role: 'assistant', text: 'Review and confirm to add to your schedule — nothing is added yet:' }]);
             setProposal({
+              kind: 'activity',
               location: obj.location,
               date: obj.date,
               timeFrom: obj.timeFrom,
@@ -329,41 +389,26 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
           }
 
           if (obj.type === 'expense' && obj.item && obj.price && obj.currency && currentTrip) {
-            const expense: Expense = {
-              id: generateId(), tripId: currentTrip.id,
+            const travellers = travellerNamesFor(currentTrip);
+            setMessages(prev => [...prev, { role: 'assistant', text: "Review and confirm to add this expense — check who paid. Nothing is added yet:" }]);
+            setProposal({
+              kind: 'expense', item: obj.item, price: String(obj.price), currency: obj.currency,
               date: obj.date || new Date().toISOString().slice(0, 10),
-              item: obj.item, currency: obj.currency,
-              price: Number(obj.price) || 0,
-              category: obj.category || 'other',
-              whoPaid: '', settled: false,
-            };
-            expenseStorage.save(expense);
-            setMessages(prev => [...prev, { role: 'assistant', text: `✓ Added expense: ${expense.item} ${expense.currency} ${expense.price.toFixed(2)}` }]);
-            if (onScheduleAdded) onScheduleAdded();
+              category: CATEGORIES.includes(obj.category) ? obj.category : 'other',
+              whoPaid: obj.whoPaid && travellers.includes(obj.whoPaid) ? obj.whoPaid : (travellers[0] || ''),
+            });
             return;
           }
 
           if (obj.type === 'shopping' && obj.name && currentTrip) {
-            const item: ShoppingItem = {
-              id: generateId(), tripId: currentTrip.id,
-              name: obj.name, category: obj.category || '',
-              link: obj.link || '', purchased: false,
-            };
-            shoppingStorage.save(item);
-            setMessages(prev => [...prev, { role: 'assistant', text: `✓ Added to shopping list: ${item.name}` }]);
-            if (onScheduleAdded) onScheduleAdded();
+            setMessages(prev => [...prev, { role: 'assistant', text: "Review and confirm to add this shopping item — nothing is added yet:" }]);
+            setProposal({ kind: 'shopping', name: obj.name, category: obj.category || '', link: obj.link || '' });
             return;
           }
 
           if (obj.type === 'travel-info' && obj.infoType && obj.name && currentTrip) {
-            const info: TravelInfo = {
-              id: generateId(), tripId: currentTrip.id,
-              type: obj.infoType, name: obj.name,
-              date: obj.date || '', notes: obj.notes || '',
-            };
-            travelInfoStorage.save(info);
-            setMessages(prev => [...prev, { role: 'assistant', text: `✓ Added travel info: [${info.type}] ${info.name}` }]);
-            if (onScheduleAdded) onScheduleAdded();
+            setMessages(prev => [...prev, { role: 'assistant', text: "Review and confirm to add this travel info — nothing is added yet:" }]);
+            setProposal({ kind: 'travel-info', infoType: obj.infoType, name: obj.name, date: obj.date || '', notes: obj.notes || '' });
             return;
           }
         }
@@ -375,11 +420,15 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
       setMessages(prev => [...prev, { role: 'assistant', text: cleanText, choices }]);
     } catch (e: any) {
       const msg = e.message || '';
-      if (msg.includes('Rate limit') || msg.includes('rate_limit') || msg.includes('TPM') || msg.includes('429')) {
+      if (e instanceof AiError) {
+        // Sign-in (401), daily quota (429), server-not-configured (503),
+        // local-dev hint — all already user-friendly.
+        setError(msg);
+      } else if (msg.includes('Rate limit') || msg.includes('rate_limit') || msg.includes('TPM') || msg.includes('429')) {
         const seconds = msg.match(/try again in ([\d.]+)s/i)?.[1];
         setError(`Too many requests. Please wait${seconds ? ` ${Math.ceil(Number(seconds))} seconds` : ' a moment'} and try again.`);
       } else {
-        setError('Something went wrong. Please try again.');
+        setError(msg || 'Something went wrong. Please try again.');
       }
     } finally {
       setLoading(false);
@@ -394,21 +443,49 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
 
   const confirmProposal = () => {
     if (!proposal || !currentTrip) return;
-    const item: ScheduleItem = {
-      id: generateId(),
-      tripId: currentTrip.id,
-      date: proposal.date,
-      timeFrom: proposal.timeFrom,
-      timeTo: proposal.timeTo,
-      location: proposal.location,
-      category: proposal.category,
-      notes: proposal.notes,
-    };
-    scheduleStorage.save(item);
+    let saved = '';
+    if (proposal.kind === 'activity') {
+      scheduleStorage.save({
+        id: generateId(), tripId: currentTrip.id, date: proposal.date,
+        timeFrom: proposal.timeFrom, timeTo: proposal.timeTo,
+        location: proposal.location, category: proposal.category, notes: proposal.notes,
+      });
+      saved = `✓ "${proposal.location}" added to schedule!`;
+    } else if (proposal.kind === 'expense') {
+      const price = Number(proposal.price);
+      if (!proposal.whoPaid.trim() || !Number.isFinite(price) || price < 0) return;
+      expenseStorage.save({
+        id: generateId(), tripId: currentTrip.id, date: proposal.date, item: proposal.item,
+        currency: proposal.currency, price, category: proposal.category,
+        whoPaid: proposal.whoPaid.trim(), settled: false, splitWith: 'all',
+      });
+      saved = `✓ Added expense: ${proposal.item} ${proposal.currency} ${price.toFixed(2)}`;
+    } else if (proposal.kind === 'shopping') {
+      shoppingStorage.save({
+        id: generateId(), tripId: currentTrip.id, name: proposal.name,
+        category: proposal.category, link: proposal.link, purchased: false,
+      });
+      saved = `✓ Added to shopping list: ${proposal.name}`;
+    } else {
+      travelInfoStorage.save({
+        id: generateId(), tripId: currentTrip.id, type: proposal.infoType,
+        name: proposal.name, date: proposal.date, notes: proposal.notes,
+      });
+      saved = `✓ Added travel info: [${proposal.infoType}] ${proposal.name}`;
+    }
     setProposal(null);
-    setSavedMsg(`✓ "${proposal.location}" added to schedule!`);
+    setSavedMsg(saved);
     setTimeout(() => setSavedMsg(''), 3000);
+    // Persistent note in the chat history so the model knows this one WAS
+    // added (unlike cancelled proposals).
+    setMessages(prev => [...prev, { role: 'assistant', text: saved }]);
     if (onScheduleAdded) onScheduleAdded();
+  };
+
+  const cancelProposal = () => {
+    setProposal(null);
+    // Visible + in history, so later model turns know nothing was added.
+    setMessages(prev => [...prev, { role: 'assistant', text: t('Cancelled — nothing was added.') }]);
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -460,7 +537,7 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
           {showKeySetup && (
             <div className="px-4 py-3 bg-purple-50 border-b border-purple-100">
               <p className="text-xs text-gray-600 mb-2">
-                Enter your <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className="text-purple-600 underline">Groq API key</a> (synced to your account):
+                {t('The AI assistant works out of the box. Optionally, use your own')} <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className="text-purple-600 underline">Groq API key</a> {t('(advanced, unlimited use, synced to your account)')}:
               </p>
               <div className="flex gap-2">
                 <input
@@ -473,7 +550,13 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
                 />
                 <button onClick={saveKey} className="px-3 py-1 bg-purple-500 text-white text-xs rounded hover:bg-purple-600 transition-colors">Save</button>
               </div>
-              {apiKey && <p className="text-xs text-green-600 mt-1">✓ Key saved</p>}
+              {apiKey ? (
+                <p className="text-xs text-green-600 mt-1">✓ {t('Using your own key')}{' '}
+                  <button onClick={removeKey} className="text-purple-600 underline">{t('Remove and use the default')}</button>
+                </p>
+              ) : (
+                <p className="text-xs text-gray-500 mt-1">{t('Currently using the built-in AI (daily limit applies).')}</p>
+              )}
             </div>
           )}
 
@@ -485,13 +568,20 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
                 <p className="text-xs">
                   {currentTrip ? `Ask me for activity suggestions for your trip!` : 'Select a trip to get started.'}
                 </p>
-                {keyLoading ? (
-                  <p className="text-xs text-gray-400 animate-pulse mt-3">Loading API key...</p>
-                ) : !apiKey ? (
-                  <button onClick={() => setShowKeySetup(true)} className="mt-3 text-xs text-purple-500 underline">
-                    Set up Groq API key
-                  </button>
-                ) : null}
+                {currentTrip && (
+                  <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+                    {QUICK_ACTIONS.map(action => (
+                      <button
+                        key={action}
+                        onClick={() => send(t(action))}
+                        disabled={loading}
+                        className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-full text-xs text-purple-700 font-medium transition-colors disabled:opacity-50"
+                      >
+                        {t(action)}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -515,7 +605,7 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
                         className="flex items-center gap-2 px-3 py-2 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-xl text-xs text-purple-700 font-medium text-left transition-colors disabled:opacity-50"
                       >
                         {choice.tag === 'ADD' && <Plus className="w-3.5 h-3.5 flex-shrink-0" />}
-                        {choice.tag === 'BOOK' && <span className="text-[10px] font-bold bg-purple-200 text-purple-700 px-1.5 py-0.5 rounded flex-shrink-0">BOOK</span>}
+                        <span className="text-[10px] font-bold bg-purple-200 text-purple-700 px-1.5 py-0.5 rounded flex-shrink-0">{choice.tag}</span>
                         {choice.label}
                       </button>
                     ))}
@@ -524,67 +614,76 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
               </div>
             ))}
 
-            {/* Schedule proposal card */}
+            {/* Proposal card — confirm before anything is saved */}
             {proposal && (
               <div className="bg-purple-50 border border-purple-200 rounded-xl p-3 space-y-2">
-                <p className="text-xs font-semibold text-purple-700">Add to Schedule</p>
+                <p className="text-xs font-semibold text-purple-700">
+                  {proposal.kind === 'activity' ? t('Add to Schedule')
+                    : proposal.kind === 'expense' ? t('Add Expense')
+                    : proposal.kind === 'shopping' ? t('Add to Shopping List')
+                    : t('Add Travel Info')}
+                </p>
                 <div className="space-y-1.5">
-                  <input
-                    type="text"
-                    value={proposal.location}
-                    onChange={e => setProposal({ ...proposal, location: e.target.value })}
-                    className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400"
-                    placeholder="Location"
-                  />
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <input
-                      type="date"
-                      value={proposal.date}
-                      onChange={e => setProposal({ ...proposal, date: e.target.value })}
-                      className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400"
-                    />
-                    <select
-                      value={proposal.category}
-                      onChange={e => setProposal({ ...proposal, category: e.target.value as ScheduleItem['category'] })}
-                      className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400"
-                    >
-                      {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <input
-                      type="time"
-                      value={proposal.timeFrom}
-                      onChange={e => setProposal({ ...proposal, timeFrom: e.target.value })}
-                      className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400"
-                    />
-                    <input
-                      type="time"
-                      value={proposal.timeTo}
-                      onChange={e => setProposal({ ...proposal, timeTo: e.target.value })}
-                      className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400"
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    value={proposal.notes}
-                    onChange={e => setProposal({ ...proposal, notes: e.target.value })}
-                    className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400"
-                    placeholder="Notes (optional)"
-                  />
+                  {proposal.kind === 'activity' && (<>
+                    <input type="text" value={proposal.location} onChange={e => setProposal({ ...proposal, location: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Location" />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input type="date" value={proposal.date} onChange={e => setProposal({ ...proposal, date: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" />
+                      <select value={proposal.category} onChange={e => setProposal({ ...proposal, category: e.target.value as ScheduleItem['category'] })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400">
+                        {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input type="time" value={proposal.timeFrom} onChange={e => setProposal({ ...proposal, timeFrom: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" />
+                      <input type="time" value={proposal.timeTo} onChange={e => setProposal({ ...proposal, timeTo: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" />
+                    </div>
+                    <input type="text" value={proposal.notes} onChange={e => setProposal({ ...proposal, notes: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Notes (optional)" />
+                  </>)}
+                  {proposal.kind === 'expense' && (<>
+                    <input type="text" value={proposal.item} onChange={e => setProposal({ ...proposal, item: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Item" />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input type="number" min="0" step="any" value={proposal.price} onChange={e => setProposal({ ...proposal, price: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Price" />
+                      <input type="text" value={proposal.currency} onChange={e => setProposal({ ...proposal, currency: e.target.value.toUpperCase() })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Currency" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input type="date" value={proposal.date} onChange={e => setProposal({ ...proposal, date: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" />
+                      <select value={proposal.category} onChange={e => setProposal({ ...proposal, category: e.target.value as Expense['category'] })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400">
+                        {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </div>
+                    <label className="block text-[11px] text-purple-700">{t('Who Paid')}
+                      <input type="text" list="ai-travellers" value={proposal.whoPaid} onChange={e => setProposal({ ...proposal, whoPaid: e.target.value })} className="mt-0.5 w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder={t('Who paid?')} />
+                      <datalist id="ai-travellers">
+                        {currentTrip && travellerNamesFor(currentTrip).map(n => <option key={n} value={n} />)}
+                      </datalist>
+                    </label>
+                    {!proposal.whoPaid.trim() && <p className="text-[11px] text-red-500">{t('Please enter who paid before adding.')}</p>}
+                  </>)}
+                  {proposal.kind === 'shopping' && (<>
+                    <input type="text" value={proposal.name} onChange={e => setProposal({ ...proposal, name: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Item name" />
+                    <input type="text" value={proposal.category} onChange={e => setProposal({ ...proposal, category: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Category (optional)" />
+                    <input type="text" value={proposal.link} onChange={e => setProposal({ ...proposal, link: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Link (optional)" />
+                  </>)}
+                  {proposal.kind === 'travel-info' && (<>
+                    <input type="text" value={proposal.name} onChange={e => setProposal({ ...proposal, name: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Name" />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <select value={proposal.infoType} onChange={e => setProposal({ ...proposal, infoType: e.target.value as TravelInfo['type'] })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400">
+                        {(['hotel','flight','car-rental','restaurant'] as const).map(x => <option key={x} value={x}>{x}</option>)}
+                      </select>
+                      <input type="date" value={proposal.date} onChange={e => setProposal({ ...proposal, date: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" />
+                    </div>
+                    <input type="text" value={proposal.notes} onChange={e => setProposal({ ...proposal, notes: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Notes (optional)" />
+                  </>)}
                 </div>
                 <div className="flex gap-2 pt-1">
                   <button
                     onClick={confirmProposal}
-                    className="flex-1 flex items-center justify-center gap-1 px-3 py-1.5 bg-purple-500 text-white text-xs rounded-lg hover:bg-purple-600 transition-colors"
+                    disabled={proposal.kind === 'expense' && (!proposal.whoPaid.trim() || !(Number(proposal.price) >= 0))}
+                    className="flex-1 flex items-center justify-center gap-1 px-3 py-1.5 bg-purple-500 text-white text-xs rounded-lg hover:bg-purple-600 transition-colors disabled:opacity-40"
                   >
-                    <Check className="w-3.5 h-3.5" /> Add to Schedule
+                    <Check className="w-3.5 h-3.5" /> {t('Confirm')}
                   </button>
-                  <button
-                    onClick={() => setProposal(null)}
-                    className="px-3 py-1.5 bg-gray-200 text-gray-600 text-xs rounded-lg hover:bg-gray-300 transition-colors"
-                  >
-                    Cancel
+                  <button onClick={cancelProposal} className="px-3 py-1.5 bg-gray-200 text-gray-600 text-xs rounded-lg hover:bg-gray-300 transition-colors">
+                    {t('Cancel')}
                   </button>
                 </div>
               </div>

@@ -76,7 +76,7 @@ export function LandingPage({ trips, currentTripId, onSelectTrip, onNewTrip, onO
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="bg-gray-50">
       {/* Hero */}
       <div className="max-w-7xl mx-auto px-4 pt-4">
       <div className="relative rounded-2xl overflow-hidden" style={{ minHeight: 280 }}>

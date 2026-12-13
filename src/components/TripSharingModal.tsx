@@ -12,6 +12,9 @@ interface Props {
   trip: Trip;
   onClose: () => void;
   onTripUpdated: (trip: Trip) => void;
+  // Called after joining someone else's trip; should select it and
+  // load its data. Awaited while the modal shows a loading state.
+  onTripJoined?: (trip: Trip) => Promise<void>;
 }
 
 interface InviteDoc {
@@ -31,7 +34,7 @@ function generateCode(): string {
   return Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
 }
 
-export function TripSharingModal({ trip, onClose, onTripUpdated }: Props) {
+export function TripSharingModal({ trip, onClose, onTripUpdated, onTripJoined }: Props) {
   const { t } = useTranslation();
   const uid = auth.currentUser?.uid ?? '';
   const isOwner = !!trip.id && trip.userId === uid;
@@ -71,12 +74,10 @@ export function TripSharingModal({ trip, onClose, onTripUpdated }: Props) {
     const load = async () => {
       setMembersLoading(true);
       try {
-        const results: SharedMember[] = [];
-        for (const memberUid of trip.sharedWith ?? []) {
+        const results = await Promise.all((trip.sharedWith ?? []).map(async (memberUid) => {
           const profileSnap = await getDoc(doc(db, 'userProfiles', memberUid));
-          const email = profileSnap.data()?.email ?? memberUid;
-          results.push({ uid: memberUid, email });
-        }
+          return { uid: memberUid, email: profileSnap.data()?.email ?? memberUid };
+        }));
         setMembers(results);
       } finally {
         setMembersLoading(false);
@@ -166,16 +167,28 @@ export function TripSharingModal({ trip, onClose, onTripUpdated }: Props) {
         sharedWith: [...(tripData.sharedWith ?? []), uid],
       };
 
-      // Store email so owner can see who joined
+      // Store email so owner can see who joined. Not critical to the
+      // join itself, so don't make the user wait for it.
       const userEmail = auth.currentUser?.email ?? '';
       if (userEmail) {
-        await setDoc(doc(db, 'userProfiles', uid), { email: userEmail }, { merge: true });
+        void setDoc(doc(db, 'userProfiles', uid), { email: userEmail }, { merge: true })
+          .catch(() => undefined);
       }
 
-      tripStorage.save(updated);
+      // Await the sharedWith write: syncing before it lands would miss
+      // this trip in the shared-trips query and could drop it locally.
+      await tripStorage.save(updated);
       onTripUpdated(updated);
-      setJoinStatus('success');
-      setJoinMsg(`${t('You now have access to')} "${invite.tripName}"! ${t('Press Sync in the top bar to load it.')}`);
+
+      if (onTripJoined) {
+        setJoinMsg(`${t('You now have access to')} "${invite.tripName}"! ${t('Loading trip…')}`);
+        await onTripJoined(updated);
+        setJoinStatus('success');
+        setJoinMsg(`${t('You now have access to')} "${invite.tripName}"!`);
+      } else {
+        setJoinStatus('success');
+        setJoinMsg(`${t('You now have access to')} "${invite.tripName}"! ${t('Press Sync in the top bar to load it.')}`);
+      }
     } catch {
       setJoinStatus('error');
       setJoinMsg(t('Something went wrong. Please try again.'));
@@ -319,7 +332,7 @@ export function TripSharingModal({ trip, onClose, onTripUpdated }: Props) {
                   <li>{t('Ask the trip owner to open their trip and click the 👥 icon.')}</li>
                   <li>{t('They generate and share a 6-character invite code with you.')}</li>
                   <li>{t('Enter the code below and click Join.')}</li>
-                  <li>{t('Press Sync in the top bar — the trip will appear in your list.')}</li>
+                  <li>{t('The trip will load automatically.')}</li>
                 </ol>
               </div>
 
