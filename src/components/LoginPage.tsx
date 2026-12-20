@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { Plane, Eye, EyeOff, Lock, Mail, UserPlus, LogIn } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plane, Eye, EyeOff, Lock, Mail, UserPlus, LogIn, ArrowLeft } from 'lucide-react';
 import {
   browserLocalPersistence,
   browserSessionPersistence,
   setPersistence,
 } from 'firebase/auth';
 import { auth } from '../utils/firebase';
+import { useTranslation } from '../utils/i18n';
+import { ThemeIconButton } from './ThemeToggle';
 import {
   createAccountWithIdentifier,
   sendPasswordResetForIdentifier,
@@ -14,6 +16,8 @@ import {
 
 interface LoginPageProps {
   onLogin: () => void;
+  onBack?: () => void;
+  initialMode?: 'login' | 'signup';
 }
 
 export function isAuthenticated(): boolean {
@@ -24,8 +28,9 @@ export async function logout(): Promise<void> {
   await auth.signOut();
 }
 
-export function LoginPage({ onLogin }: LoginPageProps) {
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+export function LoginPage({ onLogin, onBack, initialMode = 'login' }: LoginPageProps) {
+  const { t } = useTranslation();
+  const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -35,6 +40,11 @@ export function LoginPage({ onLogin }: LoginPageProps) {
   const [status, setStatus] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [shaking, setShaking] = useState(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setStatus(null);
+  }, [initialMode]);
 
   const triggerError = (message: string) => {
     setStatus({ type: 'error', message });
@@ -134,31 +144,45 @@ export function LoginPage({ onLogin }: LoginPageProps) {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-purple-100 flex items-center justify-center p-4">
+    <div className="relative min-h-screen bg-gradient-to-br from-purple-50 via-white to-purple-100 dark:from-[#141f3a] dark:via-[#0e1730] dark:to-[#241d4d] flex items-center justify-center p-4">
+      <div className="absolute top-4 right-4 z-10">
+        <ThemeIconButton />
+      </div>
       {/* Background decorations */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-10 left-10 w-20 h-20 bg-purple-200 rounded-full opacity-30 animate-pulse" />
-        <div className="absolute top-1/4 right-10 w-16 h-16 bg-purple-300 rounded-full opacity-20 animate-pulse" style={{ animationDelay: '1s' }} />
-        <div className="absolute bottom-1/4 left-1/4 w-24 h-24 bg-purple-100 rounded-full opacity-40 animate-pulse" style={{ animationDelay: '2s' }} />
-        <div className="absolute bottom-10 right-1/4 w-12 h-12 bg-purple-200 rounded-full opacity-30 animate-pulse" style={{ animationDelay: '0.5s' }} />
+        <div className="absolute top-10 left-10 w-20 h-20 bg-purple-200 dark:bg-[#3a2f78] rounded-full opacity-30 animate-pulse" />
+        <div className="absolute top-1/4 right-10 w-16 h-16 bg-purple-300 dark:bg-[#3a2f78] rounded-full opacity-20 animate-pulse" style={{ animationDelay: '1s' }} />
+        <div className="absolute bottom-1/4 left-1/4 w-24 h-24 bg-purple-100 dark:bg-[#2e2560] rounded-full opacity-40 animate-pulse" style={{ animationDelay: '2s' }} />
+        <div className="absolute bottom-10 right-1/4 w-12 h-12 bg-purple-200 dark:bg-[#3a2f78] rounded-full opacity-30 animate-pulse" style={{ animationDelay: '0.5s' }} />
       </div>
 
       <div className={`w-full max-w-sm ${shaking ? 'animate-shake' : ''}`}>
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="mb-6 inline-flex items-center gap-1.5 rounded-full bg-white/80 dark:bg-[#1a2748]/80 px-3 py-2 text-sm font-medium text-purple-700 dark:text-purple-300 shadow-sm border border-purple-100 dark:border-purple-400/25 hover:bg-white dark:hover:bg-[#1a2748] hover:text-purple-800 dark:hover:text-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-400 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            {t('Back to home')}
+          </button>
+        )}
+
         {/* Logo & Title */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-br from-purple-300 to-purple-500 rounded-2xl shadow-lg mb-4">
             <Plane className="w-10 h-10 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">Your Travel Diary</h1>
-          <p className="text-sm text-gray-500 mt-1">
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-[#eef2ff]">Your Travel Diary</h1>
+          <p className="text-sm text-gray-500 dark:text-[#97a6c9] mt-1">
             {mode === 'login' ? 'Sign in with your email or username' : 'Create an account with email or username'}
           </p>
         </div>
 
         {/* Login Form */}
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-6 space-y-5 border border-purple-100">
+        <form onSubmit={handleSubmit} className="bg-white dark:bg-[#1a2748] rounded-2xl shadow-xl p-6 space-y-5 border border-purple-100 dark:border-purple-400/25">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-2">
               <Mail className="w-4 h-4 inline mr-1" />
               Email or Username
             </label>
@@ -171,21 +195,21 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               }}
               placeholder="Enter your email or username"
               className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-transparent transition-colors ${
-                status?.type === 'error' ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                status?.type === 'error' ? 'border-red-300 dark:border-red-400/50 bg-red-50 dark:bg-red-500/10' : 'border-gray-300 dark:border-[#3a4f7d]'
               }`}
               autoFocus
               autoComplete={mode === 'login' ? 'username' : 'username'}
               required
             />
             {mode === 'signup' && (
-              <p className="mt-2 text-xs text-gray-500">
+              <p className="mt-2 text-xs text-gray-500 dark:text-[#97a6c9]">
                 You can sign up with either a real email address or a unique username.
               </p>
             )}
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-2">
               <Lock className="w-4 h-4 inline mr-1" />
               Password
             </label>
@@ -199,7 +223,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 }}
                 placeholder={mode === 'login' ? 'Enter your password' : 'Create a password'}
                 className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-transparent transition-colors pr-12 ${
-                  status?.type === 'error' ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                  status?.type === 'error' ? 'border-red-300 dark:border-red-400/50 bg-red-50 dark:bg-red-500/10' : 'border-gray-300 dark:border-[#3a4f7d]'
                 }`}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 required
@@ -207,7 +231,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de] transition-colors"
               >
                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
@@ -216,7 +240,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
 
           {mode === 'signup' && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-2">
                 <Lock className="w-4 h-4 inline mr-1" />
                 Confirm Password
               </label>
@@ -230,7 +254,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                   }}
                   placeholder="Confirm your password"
                   className={`w-full px-4 py-3 border rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-transparent transition-colors pr-12 ${
-                    status?.type === 'error' ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                    status?.type === 'error' ? 'border-red-300 dark:border-red-400/50 bg-red-50 dark:bg-red-500/10' : 'border-gray-300 dark:border-[#3a4f7d]'
                   }`}
                   autoComplete="new-password"
                   required
@@ -238,7 +262,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de] transition-colors"
                 >
                   {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
@@ -249,7 +273,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           {status && (
             <p
               className={`text-sm flex items-center gap-1 ${
-                status.type === 'success' ? 'text-green-600' : 'text-red-600'
+                status.type === 'success' ? 'text-green-600 dark:text-green-300' : 'text-red-600 dark:text-red-300'
               }`}
             >
               <span>{status.type === 'success' ? '✅' : '⚠️'}</span> {status.message}
@@ -263,9 +287,9 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               id="rememberMe"
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
-              className="w-4 h-4 rounded border-gray-300 text-purple-500 focus:ring-purple-400 cursor-pointer"
+              className="w-4 h-4 rounded border-gray-300 dark:border-[#3a4f7d] text-purple-500 dark:text-purple-300 focus:ring-purple-400 cursor-pointer"
             />
-            <label htmlFor="rememberMe" className="text-sm text-gray-600 cursor-pointer select-none">
+            <label htmlFor="rememberMe" className="text-sm text-gray-600 dark:text-[#b4c0de] cursor-pointer select-none">
               Remember me on this device
             </label>
           </div>
@@ -276,7 +300,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 type="button"
                 onClick={handleForgotPassword}
                 disabled={loading}
-                className="text-sm font-medium text-purple-600 hover:text-purple-700 disabled:opacity-50"
+                className="text-sm font-medium text-purple-600 dark:text-purple-300 hover:text-purple-700 dark:hover:text-purple-300 disabled:opacity-50"
               >
                 Forgot password?
               </button>
@@ -301,7 +325,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               setPassword('');
               setConfirmPassword('');
             }}
-            className="w-full flex items-center justify-center gap-2 py-2 text-sm text-purple-600 hover:text-purple-700"
+            className="w-full flex items-center justify-center gap-2 py-2 text-sm text-purple-600 dark:text-purple-300 hover:text-purple-700 dark:hover:text-purple-300"
           >
             {mode === 'login' ? <UserPlus className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
             {mode === 'login' ? 'Create new account' : 'Back to sign in'}
@@ -309,7 +333,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
         </form>
 
         {/* Footer */}
-        <p className="text-center text-xs text-gray-400 mt-6">
+        <p className="text-center text-xs text-gray-400 dark:text-[#7e8fb8] mt-6">
           ✈️ Plan your trips, track expenses, share memories
         </p>
       </div>

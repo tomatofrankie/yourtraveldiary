@@ -1,1 +1,48 @@
 @import "tailwindcss";
+
+/* Night mode is class-based (html.dark), driven by utils/theme.ts and
+   the pre-paint script in index.html — not the media query, so the
+   manual Light/Dark pick can override the device. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Deep-navy night palette from the app icon blues (#8bc2fa family),
+   lavender-purple brand accents. No pure black. */
+.dark {
+  color-scheme: dark;
+  background-color: #0e1730;
+}
+
+.dark body {
+  background-color: #0e1730;
+  color: #eef2ff;
+}
+
+/* Native controls (date/time pickers, select dropdowns, scrollbars)
+   follow color-scheme; inputs without an explicit bg utility get a
+   readable night surface instead of the browser default white. */
+.dark input:not([type='checkbox']):not([type='radio']):not([type='range']),
+.dark select,
+.dark textarea {
+  background-color: #121d38;
+  color: #eef2ff;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #7e8fb8;
+}
+
+/* Google Maps InfoWindow chrome stays white by default; in night mode
+   match the card surface so pin popups don't glare. */
+.dark .gm-style .gm-style-iw-c {
+  background-color: #1a2748;
+  color: #eef2ff;
+}
+
+.dark .gm-style .gm-style-iw-tc::after {
+  background-color: #1a2748;
+}
+
+.dark .gm-style .gm-style-iw-d {
+  overflow: auto !important;
+}

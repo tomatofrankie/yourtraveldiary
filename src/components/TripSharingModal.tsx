@@ -197,35 +197,35 @@ export function TripSharingModal({ trip, onClose, onTripUpdated, onTripJoined }:
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md" onClick={e => e.stopPropagation()}>
+      <div className="bg-white dark:bg-[#1a2748] rounded-2xl shadow-2xl w-full max-w-md" onClick={e => e.stopPropagation()}>
 
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-[#26355c]">
           <div className="flex items-center gap-2">
-            <Users className="w-5 h-5 text-purple-500" />
-            <h2 className="font-semibold text-gray-900">
+            <Users className="w-5 h-5 text-purple-500 dark:text-purple-300" />
+            <h2 className="font-semibold text-gray-900 dark:text-[#eef2ff]">
               {joinOnly ? t('Join a Trip') : t('Trip Access')}
             </h2>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
+          <button onClick={onClose} className="text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de] transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tabs — only show if owner (has both tabs) */}
         {!joinOnly && (
-          <div className="flex border-b border-gray-100">
+          <div className="flex border-b border-gray-100 dark:border-[#26355c]">
             {isOwner && (
               <button
                 onClick={() => setTab('share')}
-                className={`flex-1 py-3 text-sm font-medium transition-colors ${tab === 'share' ? 'text-purple-600 border-b-2 border-purple-500' : 'text-gray-500 hover:text-gray-700'}`}
+                className={`flex-1 py-3 text-sm font-medium transition-colors ${tab === 'share' ? 'text-purple-600 dark:text-purple-300 border-b-2 border-purple-500' : 'text-gray-500 dark:text-[#97a6c9] hover:text-gray-700 dark:hover:text-[#d3dbf0]'}`}
               >
                 {t('Share Trip')}
               </button>
             )}
             <button
               onClick={() => setTab('join')}
-              className={`flex-1 py-3 text-sm font-medium transition-colors ${tab === 'join' ? 'text-purple-600 border-b-2 border-purple-500' : 'text-gray-500 hover:text-gray-700'}`}
+              className={`flex-1 py-3 text-sm font-medium transition-colors ${tab === 'join' ? 'text-purple-600 dark:text-purple-300 border-b-2 border-purple-500' : 'text-gray-500 dark:text-[#97a6c9] hover:text-gray-700 dark:hover:text-[#d3dbf0]'}`}
             >
               {t('Join a Trip')}
             </button>
@@ -237,9 +237,9 @@ export function TripSharingModal({ trip, onClose, onTripUpdated, onTripJoined }:
           {/* ── SHARE TAB ── */}
           {tab === 'share' && isOwner && (
             <>
-              <div className="bg-purple-50 rounded-xl p-4 text-sm space-y-1.5">
-                <p className="font-semibold text-purple-700">{t('How sharing works')}</p>
-                <ol className="list-decimal list-inside space-y-1 text-gray-600">
+              <div className="bg-purple-50 dark:bg-[#241d4d] rounded-xl p-4 text-sm space-y-1.5">
+                <p className="font-semibold text-purple-700 dark:text-purple-300">{t('How sharing works')}</p>
+                <ol className="list-decimal list-inside space-y-1 text-gray-600 dark:text-[#b4c0de]">
                   <li>{t('Generate an invite code below.')}</li>
                   <li>{t('Share the 6-character code with your travel companion.')}</li>
                   <li>{t('They enter it under')} <strong>{t('Join a Trip')}</strong>.</li>
@@ -249,15 +249,15 @@ export function TripSharingModal({ trip, onClose, onTripUpdated, onTripJoined }:
               </div>
 
               <div>
-                <p className="text-sm font-medium text-gray-700 mb-2">{t('Invite Code')}</p>
+                <p className="text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-2">{t('Invite Code')}</p>
                 {code ? (
                   <div className="flex items-center gap-2">
-                    <div className="flex-1 bg-gray-100 rounded-xl px-4 py-3 font-mono text-2xl font-bold tracking-widest text-center text-purple-700 select-all">
+                    <div className="flex-1 bg-gray-100 dark:bg-[#22315a] rounded-xl px-4 py-3 font-mono text-2xl font-bold tracking-widest text-center text-purple-700 dark:text-purple-300 select-all">
                       {code}
                     </div>
                     <button
                       onClick={copyCode}
-                      className="p-3 bg-purple-100 hover:bg-purple-200 text-purple-600 rounded-xl transition-colors"
+                      className="p-3 bg-purple-100 dark:bg-[#2e2560] hover:bg-purple-200 dark:hover:bg-[#3a2f78] text-purple-600 dark:text-purple-300 rounded-xl transition-colors"
                       title={t('Copy code')}
                     >
                       {copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
@@ -265,7 +265,7 @@ export function TripSharingModal({ trip, onClose, onTripUpdated, onTripJoined }:
                     <button
                       onClick={createCode}
                       disabled={codeLoading}
-                      className="p-3 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl transition-colors disabled:opacity-50"
+                      className="p-3 bg-gray-100 dark:bg-[#22315a] hover:bg-gray-200 dark:hover:bg-[#2a3a66] text-gray-600 dark:text-[#b4c0de] rounded-xl transition-colors disabled:opacity-50"
                       title={t('Regenerate code')}
                     >
                       <RefreshCw className={`w-5 h-5 ${codeLoading ? 'animate-spin' : ''}`} />
@@ -282,8 +282,8 @@ export function TripSharingModal({ trip, onClose, onTripUpdated, onTripJoined }:
                 )}
                 {code && (
                   <div className="flex items-center justify-between mt-2">
-                    <p className="text-xs text-gray-400">{t('Code is valid until you revoke it.')}</p>
-                    <button onClick={revokeCode} className="text-xs text-red-400 hover:text-red-600 transition-colors">
+                    <p className="text-xs text-gray-400 dark:text-[#7e8fb8]">{t('Code is valid until you revoke it.')}</p>
+                    <button onClick={revokeCode} className="text-xs text-red-400 hover:text-red-600 dark:hover:text-red-300 transition-colors">
                       {t('Revoke')}
                     </button>
                   </div>
@@ -291,26 +291,26 @@ export function TripSharingModal({ trip, onClose, onTripUpdated, onTripJoined }:
               </div>
 
               <div>
-                <p className="text-sm font-medium text-gray-700 mb-2">
-                  {t('Members with access')}{members.length > 0 && <span className="text-gray-400 ml-1">({members.length})</span>}
+                <p className="text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-2">
+                  {t('Members with access')}{members.length > 0 && <span className="text-gray-400 dark:text-[#7e8fb8] ml-1">({members.length})</span>}
                 </p>
                 {membersLoading ? (
-                  <p className="text-sm text-gray-400 animate-pulse">{t('Loading…')}</p>
+                  <p className="text-sm text-gray-400 dark:text-[#7e8fb8] animate-pulse">{t('Loading…')}</p>
                 ) : members.length === 0 ? (
-                  <p className="text-sm text-gray-400 italic">{t('No one has joined yet.')}</p>
+                  <p className="text-sm text-gray-400 dark:text-[#7e8fb8] italic">{t('No one has joined yet.')}</p>
                 ) : (
                   <ul className="space-y-2">
                     {members.map(m => (
-                      <li key={m.uid} className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-2.5">
+                      <li key={m.uid} className="flex items-center justify-between bg-gray-50 dark:bg-[#0e1730] rounded-xl px-4 py-2.5">
                         <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-full bg-purple-200 flex items-center justify-center text-xs font-bold text-purple-700">
+                          <div className="w-7 h-7 rounded-full bg-purple-200 dark:bg-[#3a2f78] flex items-center justify-center text-xs font-bold text-purple-700 dark:text-purple-300">
                             {m.email[0].toUpperCase()}
                           </div>
-                          <span className="text-sm text-gray-700">{m.email}</span>
+                          <span className="text-sm text-gray-700 dark:text-[#d3dbf0]">{m.email}</span>
                         </div>
                         <button
                           onClick={() => removeMember(m.uid)}
-                          className="text-gray-400 hover:text-red-500 transition-colors p-1"
+                          className="text-gray-400 dark:text-[#7e8fb8] hover:text-red-500 dark:hover:text-red-400 transition-colors p-1"
                           title={t('Remove access')}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -326,9 +326,9 @@ export function TripSharingModal({ trip, onClose, onTripUpdated, onTripJoined }:
           {/* ── JOIN TAB ── */}
           {(tab === 'join' || joinOnly) && (
             <>
-              <div className="bg-blue-50 rounded-xl p-4 text-sm space-y-1.5">
-                <p className="font-semibold text-blue-700">{t('How to join a trip')}</p>
-                <ol className="list-decimal list-inside space-y-1 text-gray-600">
+              <div className="bg-blue-50 dark:bg-blue-500/10 rounded-xl p-4 text-sm space-y-1.5">
+                <p className="font-semibold text-blue-700 dark:text-blue-300">{t('How to join a trip')}</p>
+                <ol className="list-decimal list-inside space-y-1 text-gray-600 dark:text-[#b4c0de]">
                   <li>{t('Ask the trip owner to open their trip and click the 👥 icon.')}</li>
                   <li>{t('They generate and share a 6-character invite code with you.')}</li>
                   <li>{t('Enter the code below and click Join.')}</li>
@@ -337,7 +337,7 @@ export function TripSharingModal({ trip, onClose, onTripUpdated, onTripJoined }:
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">{t('Enter Invite Code')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-2">{t('Enter Invite Code')}</label>
                 <input
                   type="text"
                   value={joinCode}
@@ -345,12 +345,12 @@ export function TripSharingModal({ trip, onClose, onTripUpdated, onTripJoined }:
                   onKeyDown={e => e.key === 'Enter' && joinTrip()}
                   maxLength={6}
                   placeholder="AB3X7K"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-xl font-mono text-2xl font-bold tracking-widest text-center uppercase focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-[#3a4f7d] rounded-xl font-mono text-2xl font-bold tracking-widest text-center uppercase focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                 />
               </div>
 
               {joinMsg && (
-                <p className={`text-sm text-center font-medium ${joinStatus === 'success' ? 'text-green-600' : 'text-red-500'}`}>
+                <p className={`text-sm text-center font-medium ${joinStatus === 'success' ? 'text-green-600 dark:text-green-300' : 'text-red-500 dark:text-red-400'}`}>
                   {joinMsg}
                 </p>
               )}

@@ -41,15 +41,15 @@ function WhoPaidDropdown({ value, names, onChange, onNew, onDelete }: {
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="w-full px-3 py-2 h-10 border border-gray-300 rounded-lg text-left bg-white hover:bg-gray-50 focus:ring-2 focus:ring-purple-400 focus:border-transparent flex items-center justify-between"
+        className="w-full px-3 py-2 h-10 border border-gray-300 dark:border-[#3a4f7d] rounded-lg text-left bg-white dark:bg-[#1a2748] hover:bg-gray-50 dark:hover:bg-[#0e1730] focus:ring-2 focus:ring-purple-400 focus:border-transparent flex items-center justify-between"
       >
-        <span className={value ? 'text-gray-900' : 'text-gray-400'}>{value || '— None —'}</span>
-        <span className="text-gray-400 text-xs">▾</span>
+        <span className={value ? 'text-gray-900 dark:text-[#eef2ff]' : 'text-gray-400 dark:text-[#7e8fb8]'}>{value || '— None —'}</span>
+        <span className="text-gray-400 dark:text-[#7e8fb8] text-xs">▾</span>
       </button>
       {open && (
-        <div className="absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden">
+        <div className="absolute z-50 mt-1 w-full bg-white dark:bg-[#1a2748] border border-gray-200 dark:border-[#2f4069] rounded-lg shadow-lg overflow-hidden">
           <div
-            className="px-3 py-2 text-gray-400 hover:bg-gray-50 cursor-pointer text-sm"
+            className="px-3 py-2 text-gray-400 dark:text-[#7e8fb8] hover:bg-gray-50 dark:hover:bg-[#0e1730] cursor-pointer text-sm"
             onMouseDown={() => { onChange(''); setOpen(false); }}
           >
             — None —
@@ -57,10 +57,10 @@ function WhoPaidDropdown({ value, names, onChange, onNew, onDelete }: {
           {names.map(name => (
             <div
               key={name}
-              className="group flex items-center justify-between px-3 py-2 hover:bg-purple-50 cursor-pointer"
+              className="group flex items-center justify-between px-3 py-2 hover:bg-purple-50 dark:hover:bg-[#241d4d] cursor-pointer"
             >
               <span
-                className={`flex-1 text-sm ${value === name ? 'font-semibold text-purple-700' : 'text-gray-900'}`}
+                className={`flex-1 text-sm ${value === name ? 'font-semibold text-purple-700 dark:text-purple-300' : 'text-gray-900 dark:text-[#eef2ff]'}`}
                 onMouseDown={() => { onChange(name); setOpen(false); }}
               >
                 {name}
@@ -68,14 +68,14 @@ function WhoPaidDropdown({ value, names, onChange, onNew, onDelete }: {
               <button
                 type="button"
                 onMouseDown={(e) => { e.stopPropagation(); onDelete(name); }}
-                className="opacity-0 group-hover:opacity-100 ml-2 text-gray-400 hover:text-red-500 transition-opacity text-xs leading-none p-0.5 rounded"
+                className="opacity-0 group-hover:opacity-100 ml-2 text-gray-400 dark:text-[#7e8fb8] hover:text-red-500 dark:hover:text-red-400 transition-opacity text-xs leading-none p-0.5 rounded"
               >
                 ✕
               </button>
             </div>
           ))}
           <div
-            className="px-3 py-2 text-purple-500 hover:bg-purple-50 cursor-pointer text-sm font-medium border-t border-gray-100"
+            className="px-3 py-2 text-purple-500 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[#241d4d] cursor-pointer text-sm font-medium border-t border-gray-100 dark:border-[#26355c]"
             onMouseDown={() => { setOpen(false); onNew(); }}
           >
             + New traveller...
@@ -504,9 +504,9 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <DollarSign className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-          <h2 className="text-xl font-semibold text-gray-700 mb-2">{t('No Trip Selected')}</h2>
-          <p className="text-gray-500">{t('Create a new trip to track expenses')}</p>
+          <DollarSign className="w-16 h-16 mx-auto text-gray-400 dark:text-[#7e8fb8] mb-4" />
+          <h2 className="text-xl font-semibold text-gray-700 dark:text-[#d3dbf0] mb-2">{t('No Trip Selected')}</h2>
+          <p className="text-gray-500 dark:text-[#97a6c9]">{t('Create a new trip to track expenses')}</p>
         </div>
       </div>
     );
@@ -528,12 +528,12 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
   return (
     <div className="space-y-6 max-w-full overflow-x-hidden">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{t('Travel Expenses')}</h2>
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-[#eef2ff]">{t('Travel Expenses')}</h2>
         <div className="flex items-center gap-2">
           <button
             onClick={handleExportExpensesCSV}
             disabled={expenses.length === 0}
-            className="flex items-center gap-2 px-4 py-2 h-10 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 px-4 py-2 h-10 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="w-5 h-5" />
             <span className="hidden sm:inline">{t('Export CSV')}</span>
@@ -551,8 +551,8 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-          <h3 className="text-sm font-medium text-gray-600 mb-2 flex items-center gap-1">
+        <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] p-4">
+          <h3 className="text-sm font-medium text-gray-600 dark:text-[#b4c0de] mb-2 flex items-center gap-1">
             <DollarSign className="w-4 h-4" />
             {t('Total Expenses')}
           </h3>
@@ -561,17 +561,17 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
               const rate = exchangeRates[currency];
               const hkdVal = convertCurrency(total, currency, exchangeRates);
               return (
-                <div key={currency} className="flex flex-col border-b border-gray-100 last:border-0 py-1">
+                <div key={currency} className="flex flex-col border-b border-gray-100 dark:border-[#26355c] last:border-0 py-1">
                   <div className="flex items-center justify-between">
-                    <div className="text-lg font-bold text-gray-900">
+                    <div className="text-lg font-bold text-gray-900 dark:text-[#eef2ff]">
                       {currency} {total.toFixed(2)}
                     </div>
-                    <div className="text-sm font-medium text-gray-600">
+                    <div className="text-sm font-medium text-gray-600 dark:text-[#b4c0de]">
                       ≈ HKD {hkdVal.toFixed(2)}
                     </div>
                   </div>
                   {currency !== 'HKD' && rate && (
-                    <div className="text-xs text-gray-400 text-right">
+                    <div className="text-xs text-gray-400 dark:text-[#7e8fb8] text-right">
                       Rate: 1 HKD = {rate.toFixed(4)} {currency}
                     </div>
                   )}
@@ -579,26 +579,26 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
               );
             })}
             {Object.keys(totalsByCurrency).length === 0 && (
-              <div className="text-xl sm:text-2xl font-bold text-gray-400">$0.00</div>
+              <div className="text-xl sm:text-2xl font-bold text-gray-400 dark:text-[#7e8fb8]">$0.00</div>
             )}
           </div>
         </div>
 
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-          <h3 className="text-sm font-medium text-gray-600 mb-2 flex items-center gap-1">
+        <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] p-4">
+          <h3 className="text-sm font-medium text-gray-600 dark:text-[#b4c0de] mb-2 flex items-center gap-1">
             <DollarSign className="w-4 h-4" />
             {t('Total in HKD')}
           </h3>
-          <div className="text-xl sm:text-2xl font-bold text-gray-900">
+          <div className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-[#eef2ff]">
             HKD {totalHKD.toFixed(2)}
           </div>
-          <div className="text-xs text-gray-500 mt-1">
+          <div className="text-xs text-gray-500 dark:text-[#97a6c9] mt-1">
             {t('Auto-converted from')} {Object.keys(totalsByCurrency).length} {t('currencies')}
           </div>
         </div>
 
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-          <h3 className="text-sm font-medium text-gray-600 mb-2">{t('Categories')}</h3>
+        <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] p-4">
+          <h3 className="text-sm font-medium text-gray-600 dark:text-[#b4c0de] mb-2">{t('Categories')}</h3>
           <div className="text-sm space-y-1">
             {Object.entries(
               expenses.reduce((acc, exp) => {
@@ -608,7 +608,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
               }, {} as Record<string, number>)
             ).map(([category, total]) => (
               <div key={category} className="flex justify-between">
-                <span className="text-gray-600 capitalize">{category}:</span>
+                <span className="text-gray-600 dark:text-[#b4c0de] capitalize">{category}:</span>
                 <span className="font-medium">HKD {total.toFixed(0)}</span>
               </div>
             ))}
@@ -620,18 +620,18 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
       {(Object.keys(totalsByPayer).length > 0 || Object.keys(expenseByPerson).length > 0) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {Object.keys(totalsByPayer).length > 0 && (
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-              <h3 className="text-sm font-medium text-gray-600 mb-3 flex items-center gap-2">
+            <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] p-4">
+              <h3 className="text-sm font-medium text-gray-600 dark:text-[#b4c0de] mb-3 flex items-center gap-2">
                 <User className="w-4 h-4" />
                 {t('Paid By Person')}
               </h3>
               <div className="space-y-2">
                 {Object.entries(totalsByPayer).map(([payer, currencies]) => (
-                  <div key={payer} className="bg-purple-50 rounded-lg p-3">
-                    <div className="font-medium text-purple-900 mb-1">{payer}</div>
+                  <div key={payer} className="bg-purple-50 dark:bg-[#241d4d] rounded-lg p-3">
+                    <div className="font-medium text-purple-900 dark:text-purple-200 mb-1">{payer}</div>
                     <div className="space-y-1">
                       {Object.entries(currencies).map(([currency, total]) => (
-                        <div key={currency} className="text-sm text-purple-700">
+                        <div key={currency} className="text-sm text-purple-700 dark:text-purple-300">
                           {currency} {(total as number).toFixed(2)}
                         </div>
                       ))}
@@ -642,16 +642,16 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
             </div>
           )}
           {Object.keys(expenseByPerson).length > 0 && (
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-              <h3 className="text-sm font-medium text-gray-600 mb-3 flex items-center gap-2">
+            <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] p-4">
+              <h3 className="text-sm font-medium text-gray-600 dark:text-[#b4c0de] mb-3 flex items-center gap-2">
                 <Users className="w-4 h-4" />
                 {t('Expense By Person')}
               </h3>
               <div className="space-y-2">
                 {Object.entries(expenseByPerson).map(([name, total]) => (
-                  <div key={name} className="bg-purple-50 rounded-lg p-3">
-                    <div className="font-medium text-purple-900 mb-1">{name}</div>
-                    <div className="text-sm text-purple-700">HKD {total.toFixed(2)}</div>
+                  <div key={name} className="bg-purple-50 dark:bg-[#241d4d] rounded-lg p-3">
+                    <div className="font-medium text-purple-900 dark:text-purple-200 mb-1">{name}</div>
+                    <div className="text-sm text-purple-700 dark:text-purple-300">HKD {total.toFixed(2)}</div>
                   </div>
                 ))}
               </div>
@@ -661,81 +661,81 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
       )}
 
       {/* Who Owes Who */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-          <h3 className="text-sm font-medium text-gray-600 mb-3 flex items-center gap-2">
+      <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] p-4">
+          <h3 className="text-sm font-medium text-gray-600 dark:text-[#b4c0de] mb-3 flex items-center gap-2">
             <Users className="w-4 h-4" />
             {t('Who Owes Who')}
           </h3>
           {settlements.length === 0 ? (
-            <p className="text-sm text-gray-400">{t('No debts to settle')}</p>
+            <p className="text-sm text-gray-400 dark:text-[#7e8fb8]">{t('No debts to settle')}</p>
           ) : (
             <>
               <div className="space-y-2">
                 {settlements.map((s, i) => (
-                  <div key={i} className="flex items-center justify-between bg-orange-50 border border-orange-100 rounded-lg px-3 py-2">
-                    <div className="text-sm text-gray-700">
-                      <span className="font-semibold text-orange-700">{s.from}</span>
-                      <span className="text-gray-400 mx-2">→</span>
-                      <span className="font-semibold text-purple-700">{s.to}</span>
+                  <div key={i} className="flex items-center justify-between bg-orange-50 dark:bg-orange-500/10 border border-orange-100 rounded-lg px-3 py-2">
+                    <div className="text-sm text-gray-700 dark:text-[#d3dbf0]">
+                      <span className="font-semibold text-orange-700 dark:text-orange-300">{s.from}</span>
+                      <span className="text-gray-400 dark:text-[#7e8fb8] mx-2">→</span>
+                      <span className="font-semibold text-purple-700 dark:text-purple-300">{s.to}</span>
                     </div>
-                    <div className="text-sm font-bold text-orange-700">HKD {s.amount.toFixed(2)}</div>
+                    <div className="text-sm font-bold text-orange-700 dark:text-orange-300">HKD {s.amount.toFixed(2)}</div>
                   </div>
                 ))}
               </div>
-              <p className="text-xs text-gray-400 mt-2">{t('Minimum transactions to settle all debts')}</p>
+              <p className="text-xs text-gray-400 dark:text-[#7e8fb8] mt-2">{t('Minimum transactions to settle all debts')}</p>
             </>
           )}
         </div>
 
       {/* Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-40 p-4" onClick={() => { setShowForm(false); resetForm(); }}>
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-40 p-4" onClick={() => { setShowForm(false); resetForm(); }}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-[#2f4069]">
               <h3 className="text-lg font-semibold">
                 {editingId ? t('Edit Expense') : t('Add Expense')}
               </h3>
-              <button onClick={resetForm} className="text-gray-400 hover:text-gray-600">
+              <button onClick={resetForm} className="text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             
             <form onSubmit={handleSubmit} noValidate className="p-4 space-y-4">
               {formError && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                <div role="alert" className="rounded-lg border border-red-200 dark:border-red-400/40 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
                   {formError}
                 </div>
               )}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Date')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Date')}</label>
                 <button
                   type="button"
                   onClick={openDatePicker}
-                  className={`w-full px-3 py-2 h-10 border border-gray-300 rounded-lg text-left transition-colors hover:bg-gray-50 focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.date ? 'text-gray-900 font-medium' : 'text-gray-400'}`}
+                  className={`w-full px-3 py-2 h-10 border border-gray-300 dark:border-[#3a4f7d] rounded-lg text-left transition-colors hover:bg-gray-50 dark:hover:bg-[#0e1730] focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.date ? 'text-gray-900 dark:text-[#eef2ff] font-medium' : 'text-gray-400 dark:text-[#7e8fb8]'}`}
                 >
                   {formData.date ? format(parseISO(formData.date), 'MMM dd, yyyy') : 'Select date...'}
                 </button>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Item')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Item')}</label>
                 <input
                   type="text"
                   required
                   value={formData.item}
                   onChange={(e) => setFormData({ ...formData, item: e.target.value })}
-                  className="w-full px-3 py-2 h-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 h-10 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder="Expense description"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('Currency')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Currency')}</label>
                   <select
                     value={formData.currency}
                     onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
-                    className="w-full px-3 py-2 h-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                    className="w-full px-3 py-2 h-10 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   >
                     {CURRENCIES.map(curr => (
                       <option key={curr} value={curr}>{curr}</option>
@@ -744,25 +744,25 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('Price')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Price')}</label>
                   <input
                     type="number"
                     step="0.01"
                     required
                     value={formData.price}
                     onChange={(e) => setFormData({ ...formData, price: parseFloat(e.target.value) })}
-                    className="w-full px-3 py-2 h-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                    className="w-full px-3 py-2 h-10 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                     placeholder="0.00"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Category')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Category')}</label>
                 <select
                   value={formData.category}
                   onChange={(e) => setFormData({ ...formData, category: e.target.value as Expense['category'] })}
-                  className="w-full px-3 py-2 h-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 h-10 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                 >
                   {CATEGORIES.map(cat => (
                     <option key={cat} value={cat}>{cat}</option>
@@ -771,7 +771,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Who Paid')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Who Paid')}</label>
                 <WhoPaidDropdown
                   value={formData.whoPaid || ''}
                   names={travellerNames}
@@ -782,7 +782,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Split With')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Split With')}</label>
                 <div className="space-y-2">
                   <select
                     value={Array.isArray(formData.splitWith) ? 'specific' : (formData.splitWith || 'all')}
@@ -791,14 +791,14 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                       if (v === 'all' || v === 'solo') setFormData({ ...formData, splitWith: v });
                       else setFormData({ ...formData, splitWith: [] });
                     }}
-                    className="w-full px-3 py-2 h-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                    className="w-full px-3 py-2 h-10 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   >
                     <option value="all">{t('All travellers')}</option>
                     <option value="solo">{t('Solo (no split)')}</option>
                     {travellerNames.length > 0 && <option value="specific">{t('Specific travellers...')}</option>}
                   </select>
                   {Array.isArray(formData.splitWith) && travellerNames.length > 0 && (
-                    <div className="flex flex-wrap gap-2 p-2 border border-gray-200 rounded-lg bg-gray-50">
+                    <div className="flex flex-wrap gap-2 p-2 border border-gray-200 dark:border-[#2f4069] rounded-lg bg-gray-50 dark:bg-[#0e1730]">
                       {travellerNames.map(name => {
                         const selected = (formData.splitWith as string[]).includes(name);
                         return (
@@ -811,7 +811,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                               setFormData({ ...formData, splitWith: updated.length === travellerNames.length ? 'all' : updated });
                             }}
                             className={`px-2 py-1 rounded-full text-xs font-medium border transition-colors ${
-                              selected ? 'bg-purple-500 text-white border-purple-500' : 'bg-white text-gray-600 border-gray-300 hover:border-purple-400'
+                              selected ? 'bg-purple-500 text-white border-purple-500' : 'bg-white dark:bg-[#1a2748] text-gray-600 dark:text-[#b4c0de] border-gray-300 dark:border-[#3a4f7d] hover:border-purple-400'
                             }`}
                           >
                             {name}
@@ -831,7 +831,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                   onChange={(e) => setFormData({ ...formData, settled: e.target.checked })}
                   className="w-4 h-4 text-purple-400 rounded focus:ring-purple-400"
                 />
-                <label htmlFor="settled" className="text-sm font-medium text-gray-700">
+                <label htmlFor="settled" className="text-sm font-medium text-gray-700 dark:text-[#d3dbf0]">
                   {t('Mark as settled')}
                 </label>
               </div>
@@ -846,7 +846,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                  className="px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                 >
                   {t('Cancel')}
                 </button>
@@ -858,9 +858,9 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
 
       {/* Add Traveller Modal */}
       {addTravellerOpen && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => setAddTravellerOpen(false)}>
-          <div className="bg-white rounded-lg shadow-xl p-6 max-w-xs w-full" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('Add Traveller')}</h3>
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setAddTravellerOpen(false)}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl p-6 max-w-xs w-full" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-[#eef2ff] mb-4">{t('Add Traveller')}</h3>
             <input
               type="text"
               autoFocus
@@ -869,11 +869,11 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') submitNewTraveller();
               }}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent mb-4"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent mb-4"
               placeholder={t('Traveller name')}
             />
             {travellerError && (
-              <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <div role="alert" className="mb-4 rounded-lg border border-red-200 dark:border-red-400/40 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
                 {travellerError}
               </div>
             )}
@@ -888,7 +888,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
               <button
                 type="button"
                 onClick={() => { setNewTravellerName(''); setTravellerError(null); setAddTravellerOpen(false); }}
-                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                className="px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
               >
                 {t('Cancel')}
               </button>
@@ -899,8 +899,8 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
 
       {/* Date Picker Modal */}
       {datePickerOpen && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => setDatePickerOpen(false)}>
-          <div className="bg-white rounded-lg shadow-xl p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setDatePickerOpen(false)}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
             <CalendarPicker
               calendarMonth={calendarMonth}
               selectedDate={formData.date || undefined}
@@ -913,13 +913,13 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
               onNextMonth={goToNextMonth}
               onSelectDate={handleDateSelect}
               calendarNavigationProps={calendarNavigationProps}
-              header={<div className="mb-4"><h3 className="text-lg font-semibold text-gray-900">{t('Select Date')}</h3></div>}
+              header={<div className="mb-4"><h3 className="text-lg font-semibold text-gray-900 dark:text-[#eef2ff]">{t('Select Date')}</h3></div>}
               footer={
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => setDatePickerOpen(false)}
-                    className="flex-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                    className="flex-1 px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                   >
                     {t('Close')}
                   </button>
@@ -932,7 +932,7 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
 
       {/* Expenses List */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+        <label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-[#d3dbf0]">
           <input
             type="checkbox"
             checked={allExpensesSettled}
@@ -945,8 +945,8 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
       </div>
       <div className="space-y-4">
         {Object.entries(groupedByDate).length === 0 ? (
-          <div className="text-center py-12 bg-white rounded-lg border border-gray-200">
-            <p className="text-gray-500">{t('No expenses recorded yet')}</p>
+          <div className="text-center py-12 bg-white dark:bg-[#1a2748] rounded-lg border border-gray-200 dark:border-[#2f4069]">
+            <p className="text-gray-500 dark:text-[#97a6c9]">{t('No expenses recorded yet')}</p>
           </div>
         ) : (
           Object.entries(groupedByDate)
@@ -960,12 +960,12 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
               }, {} as Record<string, number>);
 
               return (
-                <div key={date} className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-                  <div className="bg-purple-100 px-4 py-3 border-b border-purple-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                    <h3 className="font-semibold text-gray-900">
+                <div key={date} className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] overflow-hidden">
+                  <div className="bg-purple-100 dark:bg-[#2e2560] px-4 py-3 border-b border-purple-200 dark:border-purple-400/35 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                    <h3 className="font-semibold text-gray-900 dark:text-[#eef2ff]">
                       {format(parseISO(date), 'EEE, MMM dd, yyyy')}
                     </h3>
-                    <div className="text-sm font-medium text-gray-600 flex flex-wrap gap-2">
+                    <div className="text-sm font-medium text-gray-600 dark:text-[#b4c0de] flex flex-wrap gap-2">
                       {Object.entries(dayTotal).map(([currency, total]) => (
                         <span key={currency}>
                           {currency} {total.toFixed(2)}
@@ -973,25 +973,25 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                       ))}
                     </div>
                   </div>
-                  <div className="divide-y divide-gray-100">
+                  <div className="divide-y divide-gray-100 dark:divide-[#26355c]">
                     {items.map(item => (
-                      <div key={item.id} className={`p-4 hover:bg-gray-50 transition-colors ${item.settled ? 'bg-green-50' : ''}`}>
+                      <div key={item.id} className={`p-4 hover:bg-gray-50 dark:hover:bg-[#0e1730] transition-colors ${item.settled ? 'bg-green-50 dark:bg-green-500/10' : ''}`}>
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-start gap-2 flex-1 min-w-0">
                             <button
                               onClick={() => toggleSettled(item)}
-                              className="p-0.5 text-gray-400 hover:text-green-600 transition-colors flex-shrink-0 mt-0.5"
+                              className="p-0.5 text-gray-400 dark:text-[#7e8fb8] hover:text-green-600 dark:hover:text-green-300 transition-colors flex-shrink-0 mt-0.5"
                               title={item.settled ? 'Mark as unsettled' : 'Mark as settled'}
                             >
                               {item.settled ? (
-                                <CheckCircle2 className="w-5 h-5 text-green-600" />
+                                <CheckCircle2 className="w-5 h-5 text-green-600 dark:text-green-300" />
                               ) : (
                                 <Circle className="w-5 h-5" />
                               )}
                             </button>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <h4 className={`font-medium truncate ${item.settled ? 'line-through text-gray-500' : 'text-gray-900'}`}>
+                                <h4 className={`font-medium truncate ${item.settled ? 'line-through text-gray-500 dark:text-[#97a6c9]' : 'text-gray-900 dark:text-[#eef2ff]'}`}>
                                   {item.item}
                                 </h4>
                                 <span className={`px-2 py-0.5 text-xs rounded-full border flex-shrink-0 ${getCategoryColor(item.category)}`}>
@@ -999,11 +999,11 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                                 </span>
                               </div>
                               <div className="flex items-center gap-3 mt-1">
-                                <p className={`text-lg font-semibold ${item.settled ? 'text-gray-400 line-through' : 'text-gray-900'}`}>
+                                <p className={`text-lg font-semibold ${item.settled ? 'text-gray-400 dark:text-[#7e8fb8] line-through' : 'text-gray-900 dark:text-[#eef2ff]'}`}>
                                   {item.currency} {item.price.toFixed(2)}
                                 </p>
                                 {item.whoPaid && (
-                                  <span className="text-xs text-gray-500 flex items-center gap-1">
+                                  <span className="text-xs text-gray-500 dark:text-[#97a6c9] flex items-center gap-1">
                                     <User className="w-3 h-3" />
                                     {item.whoPaid}
                                   </span>
@@ -1012,12 +1012,12 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                               {(() => {
                                 const sw = item.splitWith ?? 'all';
                                 if (sw === 'solo') return (
-                                  <p className="text-xs text-gray-400 mt-0.5">Solo expense (no split)</p>
+                                  <p className="text-xs text-gray-400 dark:text-[#7e8fb8] mt-0.5">Solo expense (no split)</p>
                                 );
                                 if (sw === 'all') {
                                   if (travellerNames.length < 2) return null;
                                   return (
-                                    <p className="text-xs text-gray-400 mt-0.5">
+                                    <p className="text-xs text-gray-400 dark:text-[#7e8fb8] mt-0.5">
                                       ÷ {travellerNames.length} = {item.currency} {(item.price / travellerNames.length).toFixed(2)} / person
                                     </p>
                                   );
@@ -1027,10 +1027,10 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                                 const count = names.length;
                                 if (count < 1) return null;
                                 if (count === 1) return (
-                                  <p className="text-xs text-gray-400 mt-0.5">Pay for {names[0]}</p>
+                                  <p className="text-xs text-gray-400 dark:text-[#7e8fb8] mt-0.5">Pay for {names[0]}</p>
                                 );
                                 return (
-                                  <p className="text-xs text-gray-400 mt-0.5">
+                                  <p className="text-xs text-gray-400 dark:text-[#7e8fb8] mt-0.5">
                                     Split with {names.join(', ')} ({count} people) = {item.currency} {(item.price / count).toFixed(2)} / person
                                   </p>
                                 );
@@ -1040,20 +1040,20 @@ export function TravelExpenses({ currentTrip }: TravelExpensesProps) {
                           <div className="flex gap-1 flex-shrink-0">
                             <button
                               onClick={() => handleDuplicate(item)}
-                              className="p-1 text-gray-400 hover:text-blue-600 transition-colors"
+                              className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-blue-600 dark:hover:text-blue-300 transition-colors"
                               title="Duplicate expense"
                             >
                               <Copy className="w-4 h-4" />
                             </button>
                             <button
                               onClick={() => handleEdit(item)}
-                              className="p-1 text-gray-400 hover:text-purple-600 transition-colors"
+                              className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-purple-600 dark:hover:text-purple-300 transition-colors"
                             >
                               <Edit2 className="w-4 h-4" />
                             </button>
                             <button
                               onClick={() => handleDelete(item.id)}
-                              className="p-1 text-gray-400 hover:text-red-600 transition-colors"
+                              className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-red-600 dark:hover:text-red-300 transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>

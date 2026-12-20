@@ -106,9 +106,9 @@ export function ShoppingList({ currentTrip }: ShoppingListProps) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <ShoppingBag className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-          <h2 className="text-xl font-semibold text-gray-700 mb-2">{t('No Trip Selected')}</h2>
-          <p className="text-gray-500">{t('Create a new trip to add shopping items')}</p>
+          <ShoppingBag className="w-16 h-16 mx-auto text-gray-400 dark:text-[#7e8fb8] mb-4" />
+          <h2 className="text-xl font-semibold text-gray-700 dark:text-[#d3dbf0] mb-2">{t('No Trip Selected')}</h2>
+          <p className="text-gray-500 dark:text-[#97a6c9]">{t('Create a new trip to add shopping items')}</p>
         </div>
       </div>
     );
@@ -128,8 +128,8 @@ export function ShoppingList({ currentTrip }: ShoppingListProps) {
     <div className="space-y-6 max-w-full overflow-x-hidden">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{t('Shopping List')}</h2>
-          <p className="text-sm text-gray-600 mt-1">
+          <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-[#eef2ff]">{t('Shopping List')}</h2>
+          <p className="text-sm text-gray-600 dark:text-[#b4c0de] mt-1">
             {purchasedCount} {t('of')} {items.length} {t('items purchased')}
           </p>
         </div>
@@ -145,49 +145,49 @@ export function ShoppingList({ currentTrip }: ShoppingListProps) {
 
       {/* Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setShowForm(false); resetForm(); }}>
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => { setShowForm(false); resetForm(); }}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-[#2f4069]">
               <h3 className="text-lg font-semibold">
                 {editingId ? t('Edit Item') : t('Add Item')}
               </h3>
-              <button onClick={resetForm} className="text-gray-400 hover:text-gray-600">
+              <button onClick={resetForm} className="text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             
             <form onSubmit={handleSubmit} className="p-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Item Name')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Item Name')}</label>
                 <input
                   type="text"
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder="Item name"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Category')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Category')}</label>
                 <input
                   type="text"
                   required
                   value={formData.category}
                   onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder="e.g., Souvenirs, Clothing, Electronics"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Link (optional)')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Link (optional)')}</label>
                 <input
                   type="url"
                   value={formData.link || ''}
                   onChange={(e) => setFormData({ ...formData, link: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder="https://example.com/product"
                 />
               </div>
@@ -202,7 +202,7 @@ export function ShoppingList({ currentTrip }: ShoppingListProps) {
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                  className="px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                 >
                   {t('Cancel')}
                 </button>
@@ -215,27 +215,27 @@ export function ShoppingList({ currentTrip }: ShoppingListProps) {
       {/* Shopping Items by Category */}
       <div className="space-y-6">
         {Object.entries(groupedByCategory).length === 0 ? (
-          <div className="text-center py-12 bg-white rounded-lg border border-gray-200">
-            <p className="text-gray-500">{t('No shopping items added yet')}</p>
+          <div className="text-center py-12 bg-white dark:bg-[#1a2748] rounded-lg border border-gray-200 dark:border-[#2f4069]">
+            <p className="text-gray-500 dark:text-[#97a6c9]">{t('No shopping items added yet')}</p>
           </div>
         ) : (
           Object.entries(groupedByCategory)
             .sort(([catA], [catB]) => catA.localeCompare(catB))
             .map(([category, categoryItems]) => (
-              <div key={category} className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+              <div key={category} className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] overflow-hidden">
                 <div className={`px-4 py-3 border-b ${getCategoryColor(category)} bg-opacity-50`}>
                   <h3 className="font-semibold capitalize">{category}</h3>
                 </div>
-                <div className="divide-y divide-gray-100">
+                <div className="divide-y divide-gray-100 dark:divide-[#26355c]">
                   {categoryItems.map(item => (
                     <div
                       key={item.id}
                       className={`p-4 flex items-center justify-between gap-3 transition-all ${
-                        item.purchased ? 'bg-green-50' : 'bg-white'
+                        item.purchased ? 'bg-green-50 dark:bg-green-500/10' : 'bg-white dark:bg-[#1a2748]'
                       }`}
                     >
                       <div className="flex-1 min-w-0">
-                        <h4 className={`font-medium truncate ${item.purchased ? 'line-through text-gray-500' : 'text-gray-900'}`}>
+                        <h4 className={`font-medium truncate ${item.purchased ? 'line-through text-gray-500 dark:text-[#97a6c9]' : 'text-gray-900 dark:text-[#eef2ff]'}`}>
                           {item.name}
                         </h4>
                         {item.link && (
@@ -243,7 +243,7 @@ export function ShoppingList({ currentTrip }: ShoppingListProps) {
                             href={item.link}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs text-purple-600 hover:underline mt-1"
+                            className="inline-flex items-center gap-1 text-xs text-purple-600 dark:text-purple-300 hover:underline mt-1"
                           >
                             <LinkIcon className="w-3 h-3" />
                             View Link
@@ -256,7 +256,7 @@ export function ShoppingList({ currentTrip }: ShoppingListProps) {
                           className={`flex items-center gap-1 px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm transition-colors ${
                             item.purchased
                               ? 'bg-green-600 text-white'
-                              : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                              : 'bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] hover:bg-gray-300 dark:hover:bg-[#35497c]'
                           }`}
                         >
                           <Check className="w-3 h-3 sm:w-4 sm:h-4" />
@@ -264,13 +264,13 @@ export function ShoppingList({ currentTrip }: ShoppingListProps) {
                         </button>
                         <button
                           onClick={() => handleEdit(item)}
-                          className="p-1 text-gray-400 hover:text-purple-600 transition-colors"
+                          className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-purple-600 dark:hover:text-purple-300 transition-colors"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDelete(item.id)}
-                          className="p-1 text-gray-400 hover:text-red-600 transition-colors"
+                          className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-red-600 dark:hover:text-red-300 transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

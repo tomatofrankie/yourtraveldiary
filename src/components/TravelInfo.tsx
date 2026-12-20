@@ -7,6 +7,7 @@ import { getCategoryColor } from '../utils/colors';
 import { useCalendarNavigation } from '../utils/calendarNavigation';
 import { CalendarPicker } from './CalendarPicker';
 import { useTranslation } from '../utils/i18n';
+import { resolveMapsLinkEdit } from '../utils/mapsLink';
 
 interface TravelInfoProps {
   currentTrip: Trip | null;
@@ -26,6 +27,7 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
     date: '',
     time: '',
     address: '',
+    googleMapsLink: '',
     phone: '',
     notes: '',
   });
@@ -116,7 +118,11 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
       return;
     }
 
+    // Preserve fields the form does not edit (cached map coordinates,
+    // link provenance) instead of wiping them on every edit.
+    const existing = editingId ? infos.find(i => i.id === editingId) : undefined;
     const info: TravelInfoType = {
+      ...existing,
       id: editingId || generateId(),
       tripId: currentTrip.id,
       type: formData.type as TravelInfoType['type'],
@@ -125,11 +131,12 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
       date: formData.date,
       time: formData.time,
       address: formData.address,
+      ...resolveMapsLinkEdit(existing, formData.googleMapsLink, formData.name || ''),
       phone: formData.phone,
       notes: formData.notes,
     };
 
-    travelInfoStorage.save(info);
+    travelInfoStorage.save(info, { explicitLinkEdit: true });
     loadInfos();
     resetForm();
   };
@@ -166,9 +173,9 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <Info className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-          <h2 className="text-xl font-semibold text-gray-700 mb-2">{t('No Trip Selected')}</h2>
-          <p className="text-gray-500">{t('Create a new trip to add travel information')}</p>
+          <Info className="w-16 h-16 mx-auto text-gray-400 dark:text-[#7e8fb8] mb-4" />
+          <h2 className="text-xl font-semibold text-gray-700 dark:text-[#d3dbf0] mb-2">{t('No Trip Selected')}</h2>
+          <p className="text-gray-500 dark:text-[#97a6c9]">{t('Create a new trip to add travel information')}</p>
         </div>
       </div>
     );
@@ -185,7 +192,7 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
   return (
     <div className="space-y-6 max-w-full overflow-x-hidden">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-gray-900">{t('Travel Information')}</h2>
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-[#eef2ff]">{t('Travel Information')}</h2>
         <button
           onClick={() => setShowForm(true)}
           className="flex items-center gap-2 px-4 py-2 bg-purple-400 text-white rounded-lg hover:bg-purple-500 transition-colors"
@@ -197,24 +204,24 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
 
       {/* Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setShowForm(false); resetForm(); }}>
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => { setShowForm(false); resetForm(); }}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-[#2f4069]">
               <h3 className="text-lg font-semibold">
                 {editingId ? t('Edit Information') : t('Add Information')}
               </h3>
-              <button onClick={resetForm} className="text-gray-400 hover:text-gray-600">
+              <button onClick={resetForm} className="text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             
             <form onSubmit={handleSubmit} className="p-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Type')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Type')}</label>
                 <select
                   value={formData.type}
                   onChange={(e) => setFormData({ ...formData, type: e.target.value as TravelInfoType['type'] })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                 >
                   {INFO_TYPES.map(type => (
                     <option key={type} value={type}>{type}</option>
@@ -223,80 +230,91 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Name')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Name')}</label>
                 <input
                   type="text"
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder={t('Hotel/Flight/Restaurant name')}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Confirmation Number')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Confirmation Number')}</label>
                 <input
                   type="text"
                   value={formData.confirmationNumber}
                   onChange={(e) => setFormData({ ...formData, confirmationNumber: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder={t('Booking/confirmation number')}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('Date')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Date')}</label>
                   <button
                     type="button"
                     onClick={openDatePicker}
-                    className={`w-full px-3 py-2 border border-gray-300 rounded-lg text-left transition-colors hover:bg-gray-50 focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.date ? 'text-gray-900 font-medium' : 'text-gray-400'}`}
+                    className={`w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg text-left transition-colors hover:bg-gray-50 dark:hover:bg-[#0e1730] focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.date ? 'text-gray-900 dark:text-[#eef2ff] font-medium' : 'text-gray-400 dark:text-[#7e8fb8]'}`}
                   >
                     {formData.date ? format(parseISO(formData.date), 'MMM dd, yyyy') : 'Select date...'}
                   </button>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('Time')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Time')}</label>
                   <input
                     type="time"
                     value={formData.time}
                     onChange={(e) => setFormData({ ...formData, time: e.target.value })}
-                    className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.time ? 'text-gray-900' : 'text-gray-300'}`}
+                    className={`w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.time ? 'text-gray-900 dark:text-[#eef2ff]' : 'text-gray-300 dark:text-[#64769f]'}`}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Address')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Address')}</label>
                 <input
                   type="text"
                   value={formData.address}
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder={t('Full address')}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Phone')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Google Maps Link (optional)')}</label>
+                <input
+                  type="url"
+                  value={formData.googleMapsLink || ''}
+                  onChange={(e) => setFormData({ ...formData, googleMapsLink: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  placeholder="https://maps.google.com/..."
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Phone')}</label>
                 <input
                   type="tel"
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder={t('Contact number')}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Notes')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Notes')}</label>
                 <textarea
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder={t('Additional information...')}
                 />
               </div>
@@ -311,7 +329,7 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                  className="px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                 >
                   {t('Cancel')}
                 </button>
@@ -323,8 +341,8 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
 
       {/* Date Picker Modal */}
       {datePickerOpen && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setDatePickerOpen(false); setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}>
-          <div className="bg-white rounded-lg shadow-xl p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => { setDatePickerOpen(false); setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
             <CalendarPicker
               calendarMonth={calendarMonth}
               selectedDate={formData.date || undefined}
@@ -339,13 +357,13 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
               onNextMonth={goToNextMonth}
               onSelectDate={handleDateSelect}
               calendarNavigationProps={calendarNavigationProps}
-              header={<div className="mb-4"><h3 className="text-lg font-semibold text-gray-900">{t('Select Date')}</h3></div>}
+              header={<div className="mb-4"><h3 className="text-lg font-semibold text-gray-900 dark:text-[#eef2ff]">{t('Select Date')}</h3></div>}
               footer={
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => { setDatePickerOpen(false); setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}
-                    className="flex-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                    className="flex-1 px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                   >
                     {t('Close')}
                   </button>
@@ -359,22 +377,22 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
       {/* Information List */}
       <div className="space-y-6">
         {Object.entries(groupedByType).length === 0 ? (
-          <div className="text-center py-12 bg-white rounded-lg border border-gray-200">
-            <p className="text-gray-500">{t('No travel information added yet')}</p>
+          <div className="text-center py-12 bg-white dark:bg-[#1a2748] rounded-lg border border-gray-200 dark:border-[#2f4069]">
+            <p className="text-gray-500 dark:text-[#97a6c9]">{t('No travel information added yet')}</p>
           </div>
         ) : (
           INFO_TYPES.filter(type => groupedByType[type]).map(type => (
-            <div key={type} className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+            <div key={type} className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] overflow-hidden">
               <div className={`px-4 py-3 border-b ${getCategoryColor(type)} bg-opacity-50`}>
                 <h3 className="font-semibold capitalize">{type}</h3>
               </div>
-              <div className="divide-y divide-gray-100">
+              <div className="divide-y divide-gray-100 dark:divide-[#26355c]">
                 {groupedByType[type]?.map(info => (
-                  <div key={info.id} className="p-4 hover:bg-gray-50 transition-colors">
+                  <div key={info.id} className="p-4 hover:bg-gray-50 dark:hover:bg-[#0e1730] transition-colors">
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex-1 min-w-0">
-                        <h4 className="font-medium text-gray-900 text-lg truncate">{info.name}</h4>
-                        <div className="mt-2 space-y-1 text-sm text-gray-600">
+                        <h4 className="font-medium text-gray-900 dark:text-[#eef2ff] text-lg truncate">{info.name}</h4>
+                        <div className="mt-2 space-y-1 text-sm text-gray-600 dark:text-[#b4c0de]">
                           {info.confirmationNumber && (
                             <p className="break-words"><span className="font-medium">Confirmation:</span> {info.confirmationNumber}</p>
                           )}
@@ -384,24 +402,27 @@ export function TravelInfo({ currentTrip }: TravelInfoProps) {
                           {info.address && (
                             <p className="break-words"><span className="font-medium">Address:</span> {info.address}</p>
                           )}
+                          {info.googleMapsLink && (
+                            <p className="break-words"><a href={info.googleMapsLink} target="_blank" rel="noopener noreferrer" className="text-purple-600 dark:text-purple-300 hover:underline">{t('View on Google Maps →')}</a></p>
+                          )}
                           {info.phone && (
                             <p><span className="font-medium">Phone:</span> {info.phone}</p>
                           )}
                           {info.notes && (
-                            <p className="mt-2 text-gray-700 break-words">{info.notes}</p>
+                            <p className="mt-2 text-gray-700 dark:text-[#d3dbf0] break-words">{info.notes}</p>
                           )}
                         </div>
                       </div>
                       <div className="flex gap-2 flex-shrink-0">
                         <button
                           onClick={() => handleEdit(info)}
-                          className="p-1 text-gray-400 hover:text-blue-600 transition-colors"
+                          className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-blue-600 dark:hover:text-blue-300 transition-colors"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDelete(info.id)}
-                          className="p-1 text-gray-400 hover:text-red-600 transition-colors"
+                          className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-red-600 dark:hover:text-red-300 transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

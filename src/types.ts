@@ -29,6 +29,30 @@ export interface ScheduleItem {
   location: string;
   category: 'food' | 'shopping' | 'hotel' | 'transportation' | 'attraction' | 'other';
   googleMapsLink?: string;
+  // Legacy alias fields some imported/AI-created records may carry;
+  // reads accept them (savedMapsLink), writes use googleMapsLink.
+  googleMapsUrl?: string;
+  mapLink?: string;
+  mapsLink?: string;
+  locationUrl?: string;
+  url?: string;
+  link?: string;
+  details?: string;
+  description?: string;
+  // True when googleMapsLink was auto-added by the Map view after a
+  // confident name-geocode (not pasted by the user). If the user clears
+  // a link, mapsLinkOptOutFor records the place name at that time so the
+  // Map does not immediately re-add it; renaming the place re-allows it.
+  mapsLinkAuto?: boolean;
+  mapsLinkOptOutFor?: string;
+  lat?: number;
+  lng?: number;
+  placeId?: string;
+  // Provenance for cached coordinates: which geocoding logic/query produced
+  // them, so stale/wrong cached pins can be invalidated (see TripMap).
+  geocodeVersion?: number;
+  geocodeQuery?: string;
+  geocodeSource?: 'link' | 'name' | 'rejected';
   notes?: string;
   updatedAt?: number;
 }
@@ -66,6 +90,26 @@ export interface TravelInfo {
   date?: string;
   time?: string;
   address?: string;
+  googleMapsLink?: string;
+  // Legacy alias fields some imported/AI-created records may carry;
+  // reads accept them (savedMapsLink), writes use googleMapsLink.
+  googleMapsUrl?: string;
+  mapLink?: string;
+  mapsLink?: string;
+  locationUrl?: string;
+  url?: string;
+  link?: string;
+  details?: string;
+  description?: string;
+  location?: string;
+  mapsLinkAuto?: boolean;
+  mapsLinkOptOutFor?: string;
+  lat?: number;
+  lng?: number;
+  placeId?: string;
+  geocodeVersion?: number;
+  geocodeQuery?: string;
+  geocodeSource?: 'link' | 'name' | 'rejected';
   phone?: string;
   notes?: string;
   updatedAt?: number;

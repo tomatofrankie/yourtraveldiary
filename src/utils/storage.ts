@@ -1,5 +1,8 @@
 import { Trip, ScheduleItem, Expense, ShoppingItem, TravelInfo } from '../types';
 import { auth, db } from './firebase';
+import { guardMapsLinkSave, mergeSyncedMapsLink, savedMapsLink } from './mapsLink';
+
+export interface SaveOptions { explicitLinkEdit?: boolean }
 import {
   collection,
   doc,
@@ -49,6 +52,13 @@ function clearAllTripDataFromStorage() {
   localStorage.removeItem(KEYS.LAST_SYNC_BY_TRIP);
 }
 
+// Firestore setDoc rejects any field whose value is undefined
+// (FirebaseError: Unsupported field value: undefined). Optional fields
+// (mapsLinkAuto, googleMapsLink, confirmationNumber, ...) are routinely
+// undefined on newly added items, so strip them before EVERY setDoc.
+// JSON round-trip drops undefined object fields recursively; local
+// storage already behaved this way, which is why items appeared
+// locally but never reached Firestore (Info add, 2026-12-18).
 function cleanData<T>(data: T): T {
   return JSON.parse(JSON.stringify(data));
 }
@@ -186,9 +196,11 @@ function deleteTripFromFirestore(id: string) {
 
 function saveScheduleToFirestore(item: ScheduleItem) {
   try {
-    const updatedItem = { ...item, updatedAt: Date.now() };
+    const updatedItem = { ...item, updatedAt: item.updatedAt ?? Date.now() };
     const ref = doc(collection(db, 'schedules'), updatedItem.id);
-    void setDoc(ref, updatedItem, { merge: true });
+    void setDoc(ref, cleanData(updatedItem), { merge: true }).catch((e) => {
+      console.error('Failed to save schedule to Firestore', e);
+    });
   } catch (e) {
     console.error('Failed to save schedule to Firestore', e);
   }
@@ -207,7 +219,9 @@ function saveExpenseToFirestore(expense: Expense) {
   try {
     const updatedExpense = { ...expense, updatedAt: Date.now() };
     const ref = doc(collection(db, 'expenses'), updatedExpense.id);
-    void setDoc(ref, updatedExpense, { merge: true });
+    void setDoc(ref, cleanData(updatedExpense), { merge: true }).catch((e) => {
+      console.error('Failed to save expense to Firestore', e);
+    });
   } catch (e) {
     console.error('Failed to save expense to Firestore', e);
   }
@@ -226,7 +240,9 @@ function saveShoppingToFirestore(item: ShoppingItem) {
   try {
     const updatedItem = { ...item, updatedAt: Date.now() };
     const ref = doc(collection(db, 'shoppingItems'), updatedItem.id);
-    void setDoc(ref, updatedItem, { merge: true });
+    void setDoc(ref, cleanData(updatedItem), { merge: true }).catch((e) => {
+      console.error('Failed to save shopping item to Firestore', e);
+    });
   } catch (e) {
     console.error('Failed to save shopping item to Firestore', e);
   }
@@ -243,9 +259,11 @@ function deleteShoppingFromFirestore(id: string) {
 
 function saveTravelInfoToFirestore(info: TravelInfo) {
   try {
-    const updatedInfo = { ...info, updatedAt: Date.now() };
+    const updatedInfo = { ...info, updatedAt: info.updatedAt ?? Date.now() };
     const ref = doc(collection(db, 'travelInfo'), updatedInfo.id);
-    void setDoc(ref, updatedInfo, { merge: true });
+    void setDoc(ref, cleanData(updatedInfo), { merge: true }).catch((e) => {
+      console.error('Failed to save travel info to Firestore', e);
+    });
   } catch (e) {
     console.error('Failed to save travel info to Firestore', e);
   }
@@ -307,16 +325,22 @@ export const scheduleStorage = {
     );
   },
 
-  save: (item: ScheduleItem): void => {
+  save: (item: ScheduleItem, opts?: SaveOptions): void => {
     const items = getFromStorage<ScheduleItem>(KEYS.SCHEDULES);
     const index = items.findIndex((i) => i.id === item.id);
+    // Monotonic link guard: non-explicit saves (Map auto-link, drag,
+    // stale snapshots) can never replace a user's saved Maps link.
+    const { item: guarded, blocked } = guardMapsLinkSave(
+      index >= 0 ? items[index] : undefined, item, opts?.explicitLinkEdit);
+    if (blocked) console.warn('[link-guard] Blocked overwrite of user Google Maps link for schedule', item.id);
+    const stamped = { ...guarded, updatedAt: Date.now() };
     if (index >= 0) {
-      items[index] = item;
+      items[index] = stamped;
     } else {
-      items.push(item);
+      items.push(stamped);
     }
     saveToStorage(KEYS.SCHEDULES, items);
-    saveScheduleToFirestore(item);
+    saveScheduleToFirestore(stamped);
   },
 
   delete: (id: string): void => {
@@ -391,16 +415,20 @@ export const travelInfoStorage = {
     );
   },
 
-  save: (info: TravelInfo): void => {
+  save: (info: TravelInfo, opts?: SaveOptions): void => {
     const items = getFromStorage<TravelInfo>(KEYS.TRAVEL_INFO);
     const index = items.findIndex((i) => i.id === info.id);
+    const { item: guarded, blocked } = guardMapsLinkSave(
+      index >= 0 ? items[index] : undefined, info, opts?.explicitLinkEdit);
+    if (blocked) console.warn('[link-guard] Blocked overwrite of user Google Maps link for travel info', info.id);
+    const stamped = { ...guarded, updatedAt: Date.now() };
     if (index >= 0) {
-      items[index] = info;
+      items[index] = stamped;
     } else {
-      items.push(info);
+      items.push(stamped);
     }
     saveToStorage(KEYS.TRAVEL_INFO, items);
-    saveTravelInfoToFirestore(info);
+    saveTravelInfoToFirestore(stamped);
   },
 
   delete: (id: string): void => {
@@ -531,10 +559,41 @@ async function syncFromFirestoreInner(tripId?: string, forceFullTripList = false
         ? [...saved.filter((item) => item.tripId !== targetTripId), ...fetched]
         : [...saved.filter((item) => !fetched.some((f) => f.id === item.id)), ...fetched];
 
-    if (schedulesData) saveToStorage(KEYS.SCHEDULES, mergeItems(getFromStorage<ScheduleItem>(KEYS.SCHEDULES), schedules, schedulesData.full));
+    if (schedulesData) {
+      const savedSchedules = getFromStorage<ScheduleItem>(KEYS.SCHEDULES);
+      const mergedSchedules = schedules.map((fetched) => {
+        const local = savedSchedules.find((i) => i.id === fetched.id);
+        // Local record newer than cloud (e.g. link just pasted, Firestore
+        // write still in flight): keep local, re-push below.
+        if (local && (local.updatedAt ?? 0) > (fetched.updatedAt ?? 0)) return local;
+        return mergeSyncedMapsLink(local, fetched);
+      });
+      saveToStorage(KEYS.SCHEDULES, mergeItems(savedSchedules, mergedSchedules, schedulesData.full));
+      // Converge cloud where local user link / newer local record won.
+      mergedSchedules.forEach((merged) => {
+        const fetched = schedules.find((i) => i.id === merged.id);
+        if (fetched && (savedMapsLink(merged) !== savedMapsLink(fetched) || (merged.updatedAt ?? 0) > (fetched.updatedAt ?? 0))) {
+          saveScheduleToFirestore(merged);
+        }
+      });
+    }
     if (expensesData) saveToStorage(KEYS.EXPENSES, mergeItems(getFromStorage<Expense>(KEYS.EXPENSES), expenses, expensesData.full));
     if (shoppingData) saveToStorage(KEYS.SHOPPING, mergeItems(getFromStorage<ShoppingItem>(KEYS.SHOPPING), shoppingItems, shoppingData.full));
-    if (infoData) saveToStorage(KEYS.TRAVEL_INFO, mergeItems(getFromStorage<TravelInfo>(KEYS.TRAVEL_INFO), infoItems, infoData.full));
+    if (infoData) {
+      const savedInfo = getFromStorage<TravelInfo>(KEYS.TRAVEL_INFO);
+      const mergedInfo = infoItems.map((fetched) => {
+        const local = savedInfo.find((i) => i.id === fetched.id);
+        if (local && (local.updatedAt ?? 0) > (fetched.updatedAt ?? 0)) return local;
+        return mergeSyncedMapsLink(local, fetched);
+      });
+      saveToStorage(KEYS.TRAVEL_INFO, mergeItems(savedInfo, mergedInfo, infoData.full));
+      mergedInfo.forEach((merged) => {
+        const fetched = infoItems.find((i) => i.id === merged.id);
+        if (fetched && (savedMapsLink(merged) !== savedMapsLink(fetched) || (merged.updatedAt ?? 0) > (fetched.updatedAt ?? 0))) {
+          saveTravelInfoToFirestore(merged);
+        }
+      });
+    }
 
     if (tripDoc?.exists()) {
       const tripData = tripDoc.data() as Trip;

@@ -7,6 +7,7 @@ import { getCategoryColor } from '../utils/colors';
 import { useCalendarNavigation } from '../utils/calendarNavigation';
 import { CalendarPicker } from './CalendarPicker';
 import { useTranslation } from '../utils/i18n';
+import { resolveMapsLinkEdit, normalizeMapsLinkInput } from '../utils/mapsLink';
 
 interface TravelScheduleProps {
   currentTrip: Trip | null;
@@ -148,7 +149,7 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
     }
     if (formData.googleMapsLink?.trim()) {
       try {
-        new URL(formData.googleMapsLink.trim());
+        new URL(normalizeMapsLinkInput(formData.googleMapsLink));
       } catch {
         setFormError(`${t('Google Maps Link')}: ${t('Please enter a valid URL')}`);
         return;
@@ -156,7 +157,11 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
     }
     setFormError(null);
 
+    // Preserve fields the form does not edit (cached map coordinates,
+    // link provenance) instead of wiping them on every edit.
+    const existing = editingId ? schedules.find(s => s.id === editingId) : undefined;
     const item: ScheduleItem = {
+      ...existing,
       id: editingId || generateId(),
       tripId: currentTrip.id,
       date: formData.date!,
@@ -164,11 +169,13 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
       timeTo: formData.timeTo || "",
       location: formData.location!.trim(),
       category: formData.category as ScheduleItem['category'],
-      googleMapsLink: formData.googleMapsLink || '',
+      // Clearing a link records an opt-out so the Map does not re-add
+      // an auto link; a hand-pasted link clears the auto flag.
+      ...resolveMapsLinkEdit(existing, formData.googleMapsLink, formData.location!.trim()),
       notes: formData.notes,
     };
 
-    scheduleStorage.save(item);
+    scheduleStorage.save(item, { explicitLinkEdit: true });
     loadSchedules();
     resetForm();
   };
@@ -206,9 +213,9 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <MapPin className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-          <h2 className="text-xl font-semibold text-gray-700 mb-2">{t('No Trip Selected')}</h2>
-          <p className="text-gray-500">{t('Create a new trip to add schedules')}</p>
+          <MapPin className="w-16 h-16 mx-auto text-gray-400 dark:text-[#7e8fb8] mb-4" />
+          <h2 className="text-xl font-semibold text-gray-700 dark:text-[#d3dbf0] mb-2">{t('No Trip Selected')}</h2>
+          <p className="text-gray-500 dark:text-[#97a6c9]">{t('Create a new trip to add schedules')}</p>
         </div>
       </div>
     );
@@ -225,7 +232,7 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
   return (
     <div className="space-y-6 max-w-full overflow-x-hidden">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900">{t('Travel Schedule')}</h2>
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-[#eef2ff]">{t('Travel Schedule')}</h2>
         <button
           onClick={() => setShowForm(true)}
           className="flex items-center gap-2 px-4 py-2 bg-purple-400 text-white rounded-lg hover:bg-purple-500 transition-colors"
@@ -238,29 +245,29 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
 
       {/* Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setShowForm(false); resetForm(); }}>
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => { setShowForm(false); resetForm(); }}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-[#2f4069]">
               <h3 className="text-lg font-semibold">
                 {editingId ? t('Edit Schedule') : t('Add Schedule')}
               </h3>
-              <button onClick={resetForm} className="text-gray-400 hover:text-gray-600">
+              <button onClick={resetForm} className="text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             
             <form onSubmit={handleSubmit} noValidate className="p-4 space-y-4">
               {formError && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                <div role="alert" className="rounded-lg border border-red-200 dark:border-red-400/40 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
                   {formError}
                 </div>
               )}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Date')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Date')}</label>
                 <button
                   type="button"
                   onClick={openDatePicker}
-                  className={`w-full px-3 py-2 border border-gray-300 rounded-lg text-left transition-colors hover:bg-gray-50 focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.date ? 'text-gray-900 font-medium' : 'text-gray-400'}`}
+                  className={`w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg text-left transition-colors hover:bg-gray-50 dark:hover:bg-[#0e1730] focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.date ? 'text-gray-900 dark:text-[#eef2ff] font-medium' : 'text-gray-400 dark:text-[#7e8fb8]'}`}
                 >
                   {formData.date ? format(parseISO(formData.date), 'MMM dd, yyyy') : 'Select date...'}
                 </button>
@@ -270,44 +277,44 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
                   min-width and overflow a 2-column grid. */}
               <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3">
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('From Time *')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('From Time *')}</label>
                   <input
                     type="time"
                     required
                     value={formData.timeFrom}
                     onChange={(e) => setFormData({ ...formData, timeFrom: e.target.value })}
-                    className={`w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.timeFrom ? 'text-gray-900' : 'text-gray-300'}`}
+                    className={`w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.timeFrom ? 'text-gray-900 dark:text-[#eef2ff]' : 'text-gray-300 dark:text-[#64769f]'}`}
                   />
                 </div>
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('To Time')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('To Time')}</label>
                   <input
                     type="time"
                     value={formData.timeTo || ''}
                     onChange={(e) => setFormData({ ...formData, timeTo: e.target.value })}
-                    className={`w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.timeTo ? 'text-gray-900' : 'text-gray-300'}`}
+                    className={`w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.timeTo ? 'text-gray-900 dark:text-[#eef2ff]' : 'text-gray-300 dark:text-[#64769f]'}`}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Details')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Details')}</label>
                 <input
                   type="text"
                   required
                   value={formData.location}
                   onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder="Details"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Category')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Category')}</label>
                 <select
                   value={formData.category}
                   onChange={(e) => setFormData({ ...formData, category: e.target.value as ScheduleItem['category'] })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                 >
                   {CATEGORIES.map(cat => (
                     <option key={cat} value={cat}>{cat}</option>
@@ -316,23 +323,23 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Google Maps Link')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Google Maps Link')}</label>
                 <input
                   type="url"
                   value={formData.googleMapsLink || ''}
                   onChange={(e) => setFormData({ ...formData, googleMapsLink: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder="https://maps.google.com/..."
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Notes')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Notes')}</label>
                 <textarea
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder={t('Additional notes...')}
                 />
               </div>
@@ -347,7 +354,7 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                  className="px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                 >
                   {t('Cancel')}
                 </button>
@@ -359,8 +366,8 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
 
       {/* Date Picker Modal */}
       {datePickerOpen && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setDatePickerOpen(false); setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}>
-          <div className="bg-white rounded-lg shadow-xl p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => { setDatePickerOpen(false); setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
             <CalendarPicker
               calendarMonth={calendarMonth}
               selectedDate={formData.date || undefined}
@@ -375,13 +382,13 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
               onNextMonth={goToNextMonth}
               onSelectDate={handleDateSelect}
               calendarNavigationProps={calendarNavigationProps}
-              header={<div className="mb-4"><h3 className="text-lg font-semibold text-gray-900">{t('Select Date')}</h3></div>}
+              header={<div className="mb-4"><h3 className="text-lg font-semibold text-gray-900 dark:text-[#eef2ff]">{t('Select Date')}</h3></div>}
               footer={
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => { setDatePickerOpen(false); setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}
-                    className="flex-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                    className="flex-1 px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                   >
                     {t('Close')}
                   </button>
@@ -395,8 +402,8 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
       {/* Schedule List */}
       <div className="space-y-6">
         {Object.entries(groupedSchedules).length === 0 ? (
-          <div className="text-center py-12 bg-white rounded-lg border border-gray-200">
-            <p className="text-gray-500">{t('No schedules added yet')}</p>
+          <div className="text-center py-12 bg-white dark:bg-[#1a2748] rounded-lg border border-gray-200 dark:border-[#2f4069]">
+            <p className="text-gray-500 dark:text-[#97a6c9]">{t('No schedules added yet')}</p>
           </div>
         ) : (
           Object.entries(groupedSchedules)
@@ -404,12 +411,12 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
             .map(([date, items]) => {
               const isExpanded = expandedDates[date] || false;
               return (
-                <div key={date} className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+                <div key={date} className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] overflow-hidden">
                   <button 
                     onClick={() => setExpandedDates(prev => ({ ...prev, [date]: !prev[date] }))}
-                    className="w-full text-left bg-purple-50 hover:bg-purple-100 px-4 py-3 border-b border-purple-100 transition-colors flex items-center justify-between"
+                    className="w-full text-left bg-purple-50 dark:bg-[#241d4d] hover:bg-purple-100 dark:hover:bg-[#2e2560] px-4 py-3 border-b border-purple-100 dark:border-purple-400/25 transition-colors flex items-center justify-between"
                   >
-                    <h3 className="font-semibold text-gray-900">
+                    <h3 className="font-semibold text-gray-900 dark:text-[#eef2ff]">
                       {format(parseISO(date), 'EEEE, MMMM dd, yyyy')}
                     </h3>
                     <div className="text-purple-400">
@@ -417,29 +424,29 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
                     </div>
                   </button>
                   {isExpanded && (
-                    <div className="divide-y divide-gray-100">
+                    <div className="divide-y divide-gray-100 dark:divide-[#26355c]">
                       {items.map(item => (
-                        <div key={item.id} className="p-4 hover:bg-gray-50 transition-colors">
+                        <div key={item.id} className="p-4 hover:bg-gray-50 dark:hover:bg-[#0e1730] transition-colors">
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex gap-2 sm:gap-4 flex-1 min-w-0">
-                              <div className="flex-shrink-0 w-20 sm:w-24 text-xs sm:text-sm font-medium text-gray-600">
+                              <div className="flex-shrink-0 w-20 sm:w-24 text-xs sm:text-sm font-medium text-gray-600 dark:text-[#b4c0de]">
                                 {item.timeFrom}
-                                {item.timeTo && <span className="block text-gray-400">→ {item.timeTo}</span>}
+                                {item.timeTo && <span className="block text-gray-400 dark:text-[#7e8fb8]">→ {item.timeTo}</span>}
                               </div>
                               <div className="flex-1 min-w-0">
-                                <h4 className="font-medium text-gray-900 truncate">{item.location}</h4>
+                                <h4 className="font-medium text-gray-900 dark:text-[#eef2ff] truncate">{item.location}</h4>
                                 <span className={`inline-block mt-1 px-2 py-1 text-xs rounded-full border ${getCategoryColor(item.category)}`}>
                                   {item.category.charAt(0).toUpperCase() + item.category.slice(1)}
                                 </span>
                                 {item.notes && (
-                                  <p className="text-sm text-gray-600 mt-2 break-words">{item.notes}</p>
+                                  <p className="text-sm text-gray-600 dark:text-[#b4c0de] mt-2 break-words">{item.notes}</p>
                                 )}
                                 {item.googleMapsLink && (
                                   <a
                                     href={item.googleMapsLink}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-xs text-purple-600 hover:underline mt-1 inline-block"
+                                    className="text-xs text-purple-600 dark:text-purple-300 hover:underline mt-1 inline-block"
                                   >
                                     {t('View on Google Maps →')}
                                   </a>
@@ -449,13 +456,13 @@ export function TravelSchedule({ currentTrip }: TravelScheduleProps) {
                             <div className="flex gap-1 flex-shrink-0">
                               <button
                                 onClick={() => handleEdit(item)}
-                                className="p-1 text-gray-400 hover:text-purple-600 transition-colors"
+                                className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-purple-600 dark:hover:text-purple-300 transition-colors"
                               >
                                 <Edit2 className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={() => handleDelete(item.id)}
-                                className="p-1 text-gray-400 hover:text-red-600 transition-colors"
+                                className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-red-600 dark:hover:text-red-300 transition-colors"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>

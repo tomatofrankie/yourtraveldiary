@@ -76,7 +76,7 @@ export function LandingPage({ trips, currentTripId, onSelectTrip, onNewTrip, onO
   };
 
   return (
-    <div className="bg-gray-50">
+    <div className="bg-gray-50 dark:bg-[#0e1730]">
       {/* Hero */}
       <div className="max-w-7xl mx-auto px-4 pt-4">
       <div className="relative rounded-2xl overflow-hidden" style={{ minHeight: 280 }}>
@@ -91,7 +91,7 @@ export function LandingPage({ trips, currentTripId, onSelectTrip, onNewTrip, onO
           </p>
           <button
             onClick={scrollToDashboard}
-            className="w-fit px-6 py-2.5 bg-white text-gray-900 font-semibold rounded-full hover:bg-gray-100 transition-colors text-sm"
+            className="w-fit px-6 py-2.5 bg-white dark:bg-[#1a2748] text-gray-900 dark:text-[#eef2ff] font-semibold rounded-full hover:bg-gray-100 dark:hover:bg-[#22315a] transition-colors text-sm"
           >
             {t('Start')}
           </button>
@@ -101,21 +101,21 @@ export function LandingPage({ trips, currentTripId, onSelectTrip, onNewTrip, onO
       {/* Trip Dashboard */}
       <div ref={dashboardRef} className="px-0 pt-8 pb-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-5">
-          <div className="flex w-fit self-start items-center gap-1 bg-white border border-gray-200 rounded-xl p-1 sm:self-auto gap-3">
+          <div className="flex w-fit self-start items-center gap-1 bg-white dark:bg-[#1a2748] border border-gray-200 dark:border-[#2f4069] rounded-xl p-1 sm:self-auto gap-3">
             {(['recent', 'past', 'favorites', 'shared'] as Filter[]).map(f => (
               <button
                 key={f}
                 onClick={() => setFilter(f)}
                 className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                  filter === f ? 'bg-purple-500 text-white' : 'text-gray-500 hover:text-gray-800'
+                  filter === f ? 'bg-purple-500 text-white' : 'text-gray-500 dark:text-[#97a6c9] hover:text-gray-800 dark:hover:text-[#e6ebfb]'
                 }`}
               >
                 {f === 'recent' ? t('Recent') : f === 'past' ? t('Past') : f === 'favorites' ? t('Favorites') : t('Shared')}
               </button>
             ))}
           </div>
-          <span className="text-sm text-gray-500 self-start sm:self-auto">
-            🗂 {t('Total Trips:')} <span className="font-bold text-gray-800">{totalTrips}</span>
+          <span className="text-sm text-gray-500 dark:text-[#97a6c9] self-start sm:self-auto">
+            🗂 {t('Total Trips:')} <span className="font-bold text-gray-800 dark:text-[#e6ebfb]">{totalTrips}</span>
           </span>
         </div>
 
@@ -127,8 +127,8 @@ export function LandingPage({ trips, currentTripId, onSelectTrip, onNewTrip, onO
               <div
                 key={trip.id}
                 onClick={() => { onSelectTrip(trip.id); onOpenTrip(trip.id); }}
-                className={`bg-white rounded-2xl border cursor-pointer hover:shadow-md transition-shadow overflow-hidden ${
-                  isActive ? 'border-purple-400 ring-2 ring-purple-200' : 'border-gray-200'
+                className={`bg-white dark:bg-[#1a2748] rounded-2xl border cursor-pointer hover:shadow-md transition-shadow overflow-hidden ${
+                  isActive ? 'border-purple-400 ring-2 ring-purple-200' : 'border-gray-200 dark:border-[#2f4069]'
                 }`}
               >
                 <div className="relative h-40 bg-gradient-to-br from-purple-400 to-purple-600 flex items-center justify-center overflow-hidden">
@@ -146,14 +146,14 @@ export function LandingPage({ trips, currentTripId, onSelectTrip, onNewTrip, onO
                   )}
                 </div>
                 <div className="p-4">
-                  <div className="flex items-center gap-1.5 text-xs text-gray-400 mb-1">
+                  <div className="flex items-center gap-1.5 text-xs text-gray-400 dark:text-[#7e8fb8] mb-1">
                     <Calendar className="w-3.5 h-3.5 flex-shrink-0" />
                     {trip.startDate && trip.endDate
                       ? `${format(parseISO(trip.startDate), 'MMM dd')} - ${format(parseISO(trip.endDate), 'MMM dd, yyyy')}`
                       : t('No dates set')}
                   </div>
-                  <h3 className="font-bold text-gray-900 text-sm mb-1">{trip.name}</h3>
-                  <div className="flex items-start gap-1 text-xs text-purple-500">
+                  <h3 className="font-bold text-gray-900 dark:text-[#eef2ff] text-sm mb-1">{trip.name}</h3>
+                  <div className="flex items-start gap-1 text-xs text-purple-500 dark:text-purple-300">
                     <MapPin className="w-3 h-3 flex-shrink-0 mt-0.5" />
                     <span className="leading-snug">{destLabel}</span>
                   </div>
@@ -165,20 +165,20 @@ export function LandingPage({ trips, currentTripId, onSelectTrip, onNewTrip, onO
           {/* Add New Trip Card */}
           <div
             onClick={onNewTrip}
-            className="bg-white rounded-2xl border-2 border-dashed border-gray-200 cursor-pointer hover:border-purple-300 hover:bg-purple-50/30 transition-colors flex flex-col items-center justify-center gap-3 min-h-[200px]"
+            className="bg-white dark:bg-[#1a2748] rounded-2xl border-2 border-dashed border-gray-200 dark:border-[#2f4069] cursor-pointer hover:border-purple-300 dark:hover:border-purple-400/50 hover:bg-purple-50/30 transition-colors flex flex-col items-center justify-center gap-3 min-h-[200px]"
           >
-            <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
-              <Plus className="w-5 h-5 text-gray-400" />
+            <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-[#22315a] flex items-center justify-center">
+              <Plus className="w-5 h-5 text-gray-400 dark:text-[#7e8fb8]" />
             </div>
             <div className="text-center">
-              <p className="text-sm font-semibold text-gray-400">{t('Add New Trip')}</p>
-              <p className="text-xs text-gray-400">{t('Where did you go today?')}</p>
+              <p className="text-sm font-semibold text-gray-400 dark:text-[#7e8fb8]">{t('Add New Trip')}</p>
+              <p className="text-xs text-gray-400 dark:text-[#7e8fb8]">{t('Where did you go today?')}</p>
             </div>
           </div>
         </div>
 
         {filteredTrips.length === 0 && (
-          <p className="text-center text-sm text-gray-400 py-8">
+          <p className="text-center text-sm text-gray-400 dark:text-[#7e8fb8] py-8">
             {filter === 'favorites' ? t('No favourite trips yet.') : filter === 'shared' ? t('No shared trips yet.') : t('No trips found for this period.')}
           </p>
         )}

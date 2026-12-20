@@ -31,12 +31,12 @@ function MonthGrid({ year, month, selectedDate, minDate, maxDate, onSelectDate }
 
   return (
     <div className="flex-shrink-0 px-1" style={{ width: '50%' }}>
-      <div className="text-center font-semibold text-gray-900 py-2 mb-2">
+      <div className="text-center font-semibold text-gray-900 dark:text-[#eef2ff] py-2 mb-2">
         {format(new Date(year, month), 'MMMM yyyy')}
       </div>
       <div className="grid grid-cols-7 gap-1">
         {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => (
-          <div key={d} className="text-center text-xs font-semibold text-gray-500 py-1">{d}</div>
+          <div key={d} className="text-center text-xs font-semibold text-gray-500 dark:text-[#97a6c9] py-1">{d}</div>
         ))}
         {days.map((day, idx) => {
           const dateStr = day
@@ -51,7 +51,7 @@ function MonthGrid({ year, month, selectedDate, minDate, maxDate, onSelectDate }
               onClick={() => { if (day && dateStr && !disabled) onSelectDate(dateStr); }}
               disabled={disabled}
               className={`aspect-square text-sm rounded font-medium transition-colors
-                ${day ? (disabled ? 'text-gray-300 cursor-not-allowed opacity-40' : 'hover:bg-purple-100 cursor-pointer text-gray-900') : ''}
+                ${day ? (disabled ? 'text-gray-300 dark:text-[#64769f] cursor-not-allowed opacity-40' : 'hover:bg-purple-100 dark:hover:bg-[#2e2560] cursor-pointer text-gray-900 dark:text-[#eef2ff]') : ''}
                 ${selected ? 'bg-purple-400 !text-white' : ''}`}
             >
               {day}
@@ -112,7 +112,7 @@ export function CalendarPicker({
           <button
             type="button"
             onClick={onPreviousMonth}
-            className="absolute left-0 top-0 bottom-0 w-12 flex items-center justify-center bg-gradient-to-r from-white/95 to-transparent z-10 text-gray-400 hover:text-purple-500 transition-colors"
+            className="absolute left-0 top-0 bottom-0 w-12 flex items-center justify-center bg-gradient-to-r from-white/95 to-transparent z-10 text-gray-400 dark:text-[#7e8fb8] hover:text-purple-500 dark:hover:text-purple-300 transition-colors"
           >
             <ChevronLeft className="w-7 h-7" />
           </button>
@@ -121,14 +121,14 @@ export function CalendarPicker({
           <button
             type="button"
             onClick={onNextMonth}
-            className="absolute right-0 top-0 bottom-0 w-12 flex items-center justify-center bg-gradient-to-l from-white/95 to-transparent z-10 text-gray-400 hover:text-purple-500 transition-colors"
+            className="absolute right-0 top-0 bottom-0 w-12 flex items-center justify-center bg-gradient-to-l from-white/95 to-transparent z-10 text-gray-400 dark:text-[#7e8fb8] hover:text-purple-500 dark:hover:text-purple-300 transition-colors"
           >
             <ChevronRight className="w-7 h-7" />
           </button>
         )}
 
         <div className="flex items-start gap-1">
-          <button type="button" onClick={onPreviousMonth} className="p-2 hover:bg-gray-100 rounded-lg transition-colors flex-shrink-0 mt-1">←</button>
+          <button type="button" onClick={onPreviousMonth} className="p-2 hover:bg-gray-100 dark:hover:bg-[#22315a] rounded-lg transition-colors flex-shrink-0 mt-1">←</button>
 
           <div className="flex-1 overflow-hidden">
             <div
@@ -153,7 +153,7 @@ export function CalendarPicker({
             </div>
           </div>
 
-          <button type="button" onClick={onNextMonth} className="p-2 hover:bg-gray-100 rounded-lg transition-colors flex-shrink-0 mt-1">→</button>
+          <button type="button" onClick={onNextMonth} className="p-2 hover:bg-gray-100 dark:hover:bg-[#22315a] rounded-lg transition-colors flex-shrink-0 mt-1">→</button>
         </div>
       </div>
 

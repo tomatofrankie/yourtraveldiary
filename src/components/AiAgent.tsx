@@ -195,15 +195,15 @@ function renderSegment(segment: string, key: number) {
   const italic = segment.match(/^(?:\*|_)(.+)(?:\*|_)$/);
   if (italic) return <em key={key}>{italic[1]}</em>;
   const code = segment.match(/^`(.+)`$/);
-  if (code) return <code key={key} className="bg-gray-200 rounded px-0.5">{code[1]}</code>;
+  if (code) return <code key={key} className="bg-gray-200 dark:bg-[#2a3a66] rounded px-0.5">{code[1]}</code>;
   const link = segment.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
   if (link)
-    return <a key={key} href={link[2]} target="_blank" rel="noopener noreferrer" className="text-purple-600 underline break-all">{link[1]}</a>;
+    return <a key={key} href={link[2]} target="_blank" rel="noopener noreferrer" className="text-purple-600 dark:text-purple-300 underline break-all">{link[1]}</a>;
   const url = segment.match(/^(https?:\/\/[^\s]+?)([.,;:!?]*)$/);
   if (url)
     return (
       <span key={key}>
-        <a href={url[1]} target="_blank" rel="noopener noreferrer" className="text-purple-600 underline break-all">{url[1]}</a>
+        <a href={url[1]} target="_blank" rel="noopener noreferrer" className="text-purple-600 dark:text-purple-300 underline break-all">{url[1]}</a>
         {url[2]}
       </span>
     );
@@ -509,7 +509,7 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
       {open && (
         <div
           ref={panelRef}
-          className="fixed z-40 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-gray-200 flex flex-col overflow-hidden"
+          className="fixed z-40 w-80 sm:w-96 bg-white dark:bg-[#1a2748] rounded-2xl shadow-2xl border border-gray-200 dark:border-[#2f4069] flex flex-col overflow-hidden"
           style={{
             maxHeight: '70vh',
             ...(pos
@@ -535,9 +535,9 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
 
           {/* API key setup */}
           {showKeySetup && (
-            <div className="px-4 py-3 bg-purple-50 border-b border-purple-100">
-              <p className="text-xs text-gray-600 mb-2">
-                {t('The AI assistant works out of the box. Optionally, use your own')} <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className="text-purple-600 underline">Groq API key</a> {t('(advanced, unlimited use, synced to your account)')}:
+            <div className="px-4 py-3 bg-purple-50 dark:bg-[#241d4d] border-b border-purple-100 dark:border-purple-400/25">
+              <p className="text-xs text-gray-600 dark:text-[#b4c0de] mb-2">
+                {t('The AI assistant works out of the box. Optionally, use your own')} <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className="text-purple-600 dark:text-purple-300 underline">Groq API key</a> {t('(advanced, unlimited use, synced to your account)')}:
               </p>
               <div className="flex gap-2">
                 <input
@@ -546,16 +546,16 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
                   onChange={e => setKeyInput(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && saveKey()}
                   placeholder="gsk_..."
-                  className="flex-1 px-2 py-1 text-xs border border-gray-300 rounded focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="flex-1 px-2 py-1 text-xs border border-gray-300 dark:border-[#3a4f7d] rounded focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                 />
                 <button onClick={saveKey} className="px-3 py-1 bg-purple-500 text-white text-xs rounded hover:bg-purple-600 transition-colors">Save</button>
               </div>
               {apiKey ? (
-                <p className="text-xs text-green-600 mt-1">✓ {t('Using your own key')}{' '}
-                  <button onClick={removeKey} className="text-purple-600 underline">{t('Remove and use the default')}</button>
+                <p className="text-xs text-green-600 dark:text-green-300 mt-1">✓ {t('Using your own key')}{' '}
+                  <button onClick={removeKey} className="text-purple-600 dark:text-purple-300 underline">{t('Remove and use the default')}</button>
                 </p>
               ) : (
-                <p className="text-xs text-gray-500 mt-1">{t('Currently using the built-in AI (daily limit applies).')}</p>
+                <p className="text-xs text-gray-500 dark:text-[#97a6c9] mt-1">{t('Currently using the built-in AI (daily limit applies).')}</p>
               )}
             </div>
           )}
@@ -563,7 +563,7 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
           {/* Messages */}
           <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 text-sm">
             {messages.length === 0 && (
-              <div className="text-center text-gray-400 py-6">
+              <div className="text-center text-gray-400 dark:text-[#7e8fb8] py-6">
                 <Bot className="w-10 h-10 mx-auto mb-2 text-purple-200" />
                 <p className="text-xs">
                   {currentTrip ? `Ask me for activity suggestions for your trip!` : 'Select a trip to get started.'}
@@ -575,7 +575,7 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
                         key={action}
                         onClick={() => send(t(action))}
                         disabled={loading}
-                        className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-full text-xs text-purple-700 font-medium transition-colors disabled:opacity-50"
+                        className="px-3 py-1.5 bg-purple-50 dark:bg-[#241d4d] hover:bg-purple-100 dark:hover:bg-[#2e2560] border border-purple-200 dark:border-purple-400/35 rounded-full text-xs text-purple-700 dark:text-purple-300 font-medium transition-colors disabled:opacity-50"
                       >
                         {t(action)}
                       </button>
@@ -590,7 +590,7 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
                 <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
                   m.role === 'user'
                     ? 'bg-purple-500 text-white rounded-br-sm'
-                    : 'bg-gray-100 text-gray-800 rounded-bl-sm'
+                    : 'bg-gray-100 dark:bg-[#22315a] text-gray-800 dark:text-[#e6ebfb] rounded-bl-sm'
                 }`}>
                   {m.role === 'assistant' ? renderText(m.text) : m.text}
                 </div>
@@ -602,10 +602,10 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
                         key={ci}
                         onClick={() => selectChoice(choice.label, choice.tag)}
                         disabled={loading}
-                        className="flex items-center gap-2 px-3 py-2 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-xl text-xs text-purple-700 font-medium text-left transition-colors disabled:opacity-50"
+                        className="flex items-center gap-2 px-3 py-2 bg-purple-50 dark:bg-[#241d4d] hover:bg-purple-100 dark:hover:bg-[#2e2560] border border-purple-200 dark:border-purple-400/35 rounded-xl text-xs text-purple-700 dark:text-purple-300 font-medium text-left transition-colors disabled:opacity-50"
                       >
                         {choice.tag === 'ADD' && <Plus className="w-3.5 h-3.5 flex-shrink-0" />}
-                        <span className="text-[10px] font-bold bg-purple-200 text-purple-700 px-1.5 py-0.5 rounded flex-shrink-0">{choice.tag}</span>
+                        <span className="text-[10px] font-bold bg-purple-200 dark:bg-[#3a2f78] text-purple-700 dark:text-purple-300 px-1.5 py-0.5 rounded flex-shrink-0">{choice.tag}</span>
                         {choice.label}
                       </button>
                     ))}
@@ -616,8 +616,8 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
 
             {/* Proposal card — confirm before anything is saved */}
             {proposal && (
-              <div className="bg-purple-50 border border-purple-200 rounded-xl p-3 space-y-2">
-                <p className="text-xs font-semibold text-purple-700">
+              <div className="bg-purple-50 dark:bg-[#241d4d] border border-purple-200 dark:border-purple-400/35 rounded-xl p-3 space-y-2">
+                <p className="text-xs font-semibold text-purple-700 dark:text-purple-300">
                   {proposal.kind === 'activity' ? t('Add to Schedule')
                     : proposal.kind === 'expense' ? t('Add Expense')
                     : proposal.kind === 'shopping' ? t('Add to Shopping List')
@@ -625,53 +625,53 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
                 </p>
                 <div className="space-y-1.5">
                   {proposal.kind === 'activity' && (<>
-                    <input type="text" value={proposal.location} onChange={e => setProposal({ ...proposal, location: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Location" />
+                    <input type="text" value={proposal.location} onChange={e => setProposal({ ...proposal, location: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Location" />
                     <div className="grid grid-cols-2 gap-1.5">
-                      <input type="date" value={proposal.date} onChange={e => setProposal({ ...proposal, date: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" />
-                      <select value={proposal.category} onChange={e => setProposal({ ...proposal, category: e.target.value as ScheduleItem['category'] })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400">
+                      <input type="date" value={proposal.date} onChange={e => setProposal({ ...proposal, date: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" />
+                      <select value={proposal.category} onChange={e => setProposal({ ...proposal, category: e.target.value as ScheduleItem['category'] })} className="px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400">
                         {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                       </select>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
-                      <input type="time" value={proposal.timeFrom} onChange={e => setProposal({ ...proposal, timeFrom: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" />
-                      <input type="time" value={proposal.timeTo} onChange={e => setProposal({ ...proposal, timeTo: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" />
+                      <input type="time" value={proposal.timeFrom} onChange={e => setProposal({ ...proposal, timeFrom: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" />
+                      <input type="time" value={proposal.timeTo} onChange={e => setProposal({ ...proposal, timeTo: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" />
                     </div>
-                    <input type="text" value={proposal.notes} onChange={e => setProposal({ ...proposal, notes: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Notes (optional)" />
+                    <input type="text" value={proposal.notes} onChange={e => setProposal({ ...proposal, notes: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Notes (optional)" />
                   </>)}
                   {proposal.kind === 'expense' && (<>
-                    <input type="text" value={proposal.item} onChange={e => setProposal({ ...proposal, item: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Item" />
+                    <input type="text" value={proposal.item} onChange={e => setProposal({ ...proposal, item: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Item" />
                     <div className="grid grid-cols-2 gap-1.5">
-                      <input type="number" min="0" step="any" value={proposal.price} onChange={e => setProposal({ ...proposal, price: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Price" />
-                      <input type="text" value={proposal.currency} onChange={e => setProposal({ ...proposal, currency: e.target.value.toUpperCase() })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Currency" />
+                      <input type="number" min="0" step="any" value={proposal.price} onChange={e => setProposal({ ...proposal, price: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Price" />
+                      <input type="text" value={proposal.currency} onChange={e => setProposal({ ...proposal, currency: e.target.value.toUpperCase() })} className="px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Currency" />
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
-                      <input type="date" value={proposal.date} onChange={e => setProposal({ ...proposal, date: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" />
-                      <select value={proposal.category} onChange={e => setProposal({ ...proposal, category: e.target.value as Expense['category'] })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400">
+                      <input type="date" value={proposal.date} onChange={e => setProposal({ ...proposal, date: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" />
+                      <select value={proposal.category} onChange={e => setProposal({ ...proposal, category: e.target.value as Expense['category'] })} className="px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400">
                         {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                       </select>
                     </div>
-                    <label className="block text-[11px] text-purple-700">{t('Who Paid')}
-                      <input type="text" list="ai-travellers" value={proposal.whoPaid} onChange={e => setProposal({ ...proposal, whoPaid: e.target.value })} className="mt-0.5 w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder={t('Who paid?')} />
+                    <label className="block text-[11px] text-purple-700 dark:text-purple-300">{t('Who Paid')}
+                      <input type="text" list="ai-travellers" value={proposal.whoPaid} onChange={e => setProposal({ ...proposal, whoPaid: e.target.value })} className="mt-0.5 w-full px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder={t('Who paid?')} />
                       <datalist id="ai-travellers">
                         {currentTrip && travellerNamesFor(currentTrip).map(n => <option key={n} value={n} />)}
                       </datalist>
                     </label>
-                    {!proposal.whoPaid.trim() && <p className="text-[11px] text-red-500">{t('Please enter who paid before adding.')}</p>}
+                    {!proposal.whoPaid.trim() && <p className="text-[11px] text-red-500 dark:text-red-400">{t('Please enter who paid before adding.')}</p>}
                   </>)}
                   {proposal.kind === 'shopping' && (<>
-                    <input type="text" value={proposal.name} onChange={e => setProposal({ ...proposal, name: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Item name" />
-                    <input type="text" value={proposal.category} onChange={e => setProposal({ ...proposal, category: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Category (optional)" />
-                    <input type="text" value={proposal.link} onChange={e => setProposal({ ...proposal, link: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Link (optional)" />
+                    <input type="text" value={proposal.name} onChange={e => setProposal({ ...proposal, name: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Item name" />
+                    <input type="text" value={proposal.category} onChange={e => setProposal({ ...proposal, category: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Category (optional)" />
+                    <input type="text" value={proposal.link} onChange={e => setProposal({ ...proposal, link: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Link (optional)" />
                   </>)}
                   {proposal.kind === 'travel-info' && (<>
-                    <input type="text" value={proposal.name} onChange={e => setProposal({ ...proposal, name: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Name" />
+                    <input type="text" value={proposal.name} onChange={e => setProposal({ ...proposal, name: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Name" />
                     <div className="grid grid-cols-2 gap-1.5">
-                      <select value={proposal.infoType} onChange={e => setProposal({ ...proposal, infoType: e.target.value as TravelInfo['type'] })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400">
+                      <select value={proposal.infoType} onChange={e => setProposal({ ...proposal, infoType: e.target.value as TravelInfo['type'] })} className="px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400">
                         {(['hotel','flight','car-rental','restaurant'] as const).map(x => <option key={x} value={x}>{x}</option>)}
                       </select>
-                      <input type="date" value={proposal.date} onChange={e => setProposal({ ...proposal, date: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" />
+                      <input type="date" value={proposal.date} onChange={e => setProposal({ ...proposal, date: e.target.value })} className="px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" />
                     </div>
-                    <input type="text" value={proposal.notes} onChange={e => setProposal({ ...proposal, notes: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Notes (optional)" />
+                    <input type="text" value={proposal.notes} onChange={e => setProposal({ ...proposal, notes: e.target.value })} className="w-full px-2 py-1 text-xs border border-purple-200 dark:border-purple-400/35 rounded-lg focus:ring-1 focus:ring-purple-400" placeholder="Notes (optional)" />
                   </>)}
                 </div>
                 <div className="flex gap-2 pt-1">
@@ -682,7 +682,7 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
                   >
                     <Check className="w-3.5 h-3.5" /> {t('Confirm')}
                   </button>
-                  <button onClick={cancelProposal} className="px-3 py-1.5 bg-gray-200 text-gray-600 text-xs rounded-lg hover:bg-gray-300 transition-colors">
+                  <button onClick={cancelProposal} className="px-3 py-1.5 bg-gray-200 dark:bg-[#2a3a66] text-gray-600 dark:text-[#b4c0de] text-xs rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors">
                     {t('Cancel')}
                   </button>
                 </div>
@@ -690,22 +690,22 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
             )}
 
             {savedMsg && (
-              <p className="text-xs text-green-600 text-center font-medium">{savedMsg}</p>
+              <p className="text-xs text-green-600 dark:text-green-300 text-center font-medium">{savedMsg}</p>
             )}
 
             {loading && (
               <div className="flex justify-start">
-                <div className="bg-gray-100 rounded-2xl rounded-bl-sm px-3 py-2 text-xs text-gray-500">
+                <div className="bg-gray-100 dark:bg-[#22315a] rounded-2xl rounded-bl-sm px-3 py-2 text-xs text-gray-500 dark:text-[#97a6c9]">
                   <span className="animate-pulse">Thinking…</span>
                 </div>
               </div>
             )}
-            {error && <p className="text-xs text-red-500 text-center">{error}</p>}
+            {error && <p className="text-xs text-red-500 dark:text-red-400 text-center">{error}</p>}
             <div ref={bottomRef} />
           </div>
 
           {/* Input */}
-          <div className="px-3 py-3 border-t border-gray-100 flex gap-2 items-end">
+          <div className="px-3 py-3 border-t border-gray-100 dark:border-[#26355c] flex gap-2 items-end">
             <textarea
               ref={inputRef}
               rows={1}
@@ -714,7 +714,7 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
               onKeyDown={onKeyDown}
               placeholder={currentTrip ? 'Ask for suggestions...' : 'Select a trip first'}
               disabled={!currentTrip || loading}
-              className="flex-1 resize-none px-3 py-2 text-xs border border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-transparent disabled:bg-gray-50 disabled:text-gray-400"
+              className="flex-1 resize-none px-3 py-2 text-xs border border-gray-300 dark:border-[#3a4f7d] rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-transparent disabled:bg-gray-50 dark:disabled:bg-[#0e1730] disabled:text-gray-400 dark:disabled:text-[#7e8fb8]"
               style={{ maxHeight: '80px' }}
             />
             <button

@@ -70,10 +70,10 @@ export default function InstallPrompt() {
 
   return (
     <div className="fixed bottom-4 left-4 right-4 z-50 animate-in fade-in slide-in-from-bottom-8 duration-500 max-w-md mx-auto">
-      <div className="bg-white rounded-2xl shadow-2xl p-4 border border-purple-100 flex flex-col gap-3 relative">
+      <div className="bg-white dark:bg-[#1a2748] rounded-2xl shadow-2xl p-4 border border-purple-100 dark:border-purple-400/25 flex flex-col gap-3 relative">
         <button 
           onClick={dismiss}
-          className="absolute right-3 top-3 text-gray-400 hover:text-gray-600 p-1"
+          className="absolute right-3 top-3 text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de] p-1"
           aria-label="Close"
         >
           <X size={20} />
@@ -86,23 +86,23 @@ export default function InstallPrompt() {
             </svg>
           </div>
           <div>
-            <h3 className="font-semibold text-gray-900">{t('Install App')}</h3>
-            <p className="text-sm text-gray-500 leading-tight mt-0.5">{t('Add to home screen for fullscreen & offline access!')}</p>
+            <h3 className="font-semibold text-gray-900 dark:text-[#eef2ff]">{t('Install App')}</h3>
+            <p className="text-sm text-gray-500 dark:text-[#97a6c9] leading-tight mt-0.5">{t('Add to home screen for fullscreen & offline access!')}</p>
           </div>
         </div>
 
         {isIOS ? (
-          <div className="bg-purple-50 rounded-xl p-3.5 text-sm text-purple-900 flex flex-col gap-2.5 mt-1">
+          <div className="bg-purple-50 dark:bg-[#241d4d] rounded-xl p-3.5 text-sm text-purple-900 dark:text-purple-200 flex flex-col gap-2.5 mt-1">
             <div className="flex items-center gap-2">
               <span className="font-medium">1.</span>
               <span>{t('Tap the')}</span>
-              <span className="bg-white p-1 rounded shadow-sm"><Share size={16} className="text-blue-500" /></span>
+              <span className="bg-white dark:bg-[#1a2748] p-1 rounded shadow-sm"><Share size={16} className="text-blue-500 dark:text-blue-300" /></span>
               <span>{t('button below.')}</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="font-medium">2.</span>
               <span>{t('Scroll and tap')}</span>
-              <span className="font-semibold flex items-center gap-1 bg-white px-1.5 py-0.5 rounded shadow-sm">
+              <span className="font-semibold flex items-center gap-1 bg-white dark:bg-[#1a2748] px-1.5 py-0.5 rounded shadow-sm">
                 <Plus size={14} /> {t('Add to Home Screen')}
               </span>
             </div>
@@ -115,7 +115,7 @@ export default function InstallPrompt() {
             {t('Install Now')}
           </button>
         ) : (
-          <div className="bg-purple-50 rounded-xl p-3 text-sm text-purple-900 mt-1">
+          <div className="bg-purple-50 dark:bg-[#241d4d] rounded-xl p-3 text-sm text-purple-900 dark:text-purple-200 mt-1">
             {t('Tap the browser menu (⋮) and select')} <strong>{t('Install app')}</strong> {t('or')} <strong>{t('Add to Home screen')}</strong>.
           </div>
         )}

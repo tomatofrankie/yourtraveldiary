@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { Plane, Calendar, DollarSign, ShoppingBag, Info, Plus, ChevronDown, X, Download, Upload, Share2, RefreshCw, LogOut, FileSpreadsheet, Users, Menu, Settings, Globe, Lock, Eye, EyeOff } from 'lucide-react';
+import { Plane, Calendar, DollarSign, ShoppingBag, Info, Plus, ChevronDown, X, Download, Upload, Share2, RefreshCw, LogOut, FileSpreadsheet, Users, Menu, Settings, Globe, Lock, Eye, EyeOff, Instagram } from 'lucide-react';
 import { CalendarPicker } from './components/CalendarPicker';
 import { Trip, DestinationSegment, ScheduleItem, Expense, TravelInfo as TravelInfoType } from './types';
 import { tripStorage, scheduleStorage, expenseStorage, shoppingStorage, travelInfoStorage, generateId, syncFromFirestore, clearUserSessionData } from './utils/storage';
 import { auth } from './utils/firebase';
 import { Homepage } from './components/Homepage';
 import { LandingPage } from './components/LandingPage';
+import { PublicLandingPage } from './components/PublicLandingPage';
 import { TravelSchedule } from './components/TravelSchedule';
 import { TravelExpenses } from './components/TravelExpenses';
 import { ShoppingList } from './components/ShoppingList';
@@ -15,9 +16,10 @@ import { LoginPage, isAuthenticated, logout } from './components/LoginPage';
 import { TripSharingModal } from './components/TripSharingModal';
 import InstallPrompt from './components/InstallPrompt';
 import { AiAgent } from './components/AiAgent';
+import { ThemeToggle } from './components/ThemeToggle';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { useCalendarNavigation } from './utils/calendarNavigation';
-import { useTranslation } from './utils/i18n';
+import { useTranslation, resolveInitialLanguage } from './utils/i18n';
 import { callAi, loadOwnKey, AiError } from './utils/aiClient';
 
 type Tab = 'home' | 'schedule' | 'expenses' | 'shopping' | 'info';
@@ -73,9 +75,9 @@ function AppFooter() {
   const { t } = useTranslation();
   return (
     <>
-      <footer className="border-t border-gray-200 px-4 py-3 bg-white">
-        <div className="flex items-center justify-between gap-2 text-[10px] text-gray-400">
-          <div className="flex items-center gap-1.5 font-semibold text-gray-700 flex-shrink-0">
+      <footer className="border-t border-gray-200 dark:border-[#2f4069] px-4 py-3 bg-white dark:bg-[#1a2748]">
+        <div className="flex items-center justify-between gap-2 text-[10px] text-gray-400 dark:text-[#7e8fb8]">
+          <div className="flex items-center gap-1.5 font-semibold text-gray-700 dark:text-[#d3dbf0] flex-shrink-0">
             <div className="w-5 h-5 bg-gradient-to-br from-purple-300 to-purple-500 rounded-md flex items-center justify-center">
               <Plane className="w-3 h-3 text-white" />
             </div>
@@ -83,20 +85,20 @@ function AppFooter() {
           </div>
           <span className="truncate min-w-0">© {new Date().getFullYear()} Your Travel Diary. All your adventures in one place.</span>
           <div className="flex gap-3 flex-shrink-0">
-            <button onClick={() => setModal('privacy')} className="hover:text-gray-600">{t('Privacy')}</button>
-            <button onClick={() => setModal('terms')} className="hover:text-gray-600">{t('Terms')}</button>
-            <a href='https://www.threads.com/your_simple_travel_diary' target="_blank" className="hover:text-gray-600 cursor-pointer">{t('Support')}</a>
+            <button onClick={() => setModal('privacy')} className="hover:text-gray-600 dark:hover:text-[#b4c0de]">{t('Privacy')}</button>
+            <button onClick={() => setModal('terms')} className="hover:text-gray-600 dark:hover:text-[#b4c0de]">{t('Terms')}</button>
+            <a href='https://www.instagram.com/your_simple_travel_diary/' target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-gray-600 dark:hover:text-[#b4c0de] cursor-pointer"><Instagram className="w-3.5 h-3.5" />{t('Support')}</a>
           </div>
         </div>
       </footer>
       {modal && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={() => setModal(null)}>
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
-              <h3 className="font-semibold text-gray-900">{modal === 'privacy' ? t('Privacy Policy') : t('Terms of Use')}</h3>
-              <button onClick={() => setModal(null)} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
+          <div className="bg-white dark:bg-[#1a2748] rounded-2xl shadow-xl max-w-md w-full max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-[#2f4069]">
+              <h3 className="font-semibold text-gray-900 dark:text-[#eef2ff]">{modal === 'privacy' ? t('Privacy Policy') : t('Terms of Use')}</h3>
+              <button onClick={() => setModal(null)} className="text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de]"><X className="w-5 h-5" /></button>
             </div>
-            <pre className="p-4 text-xs text-gray-600 whitespace-pre-wrap font-sans leading-relaxed">
+            <pre className="p-4 text-xs text-gray-600 dark:text-[#b4c0de] whitespace-pre-wrap font-sans leading-relaxed">
               {modal === 'privacy'
                 ? (localStorage.getItem('appLanguage') === 'zh-TW' ? PRIVACY_TEXT_ZH_TW : PRIVACY_TEXT)
                 : (localStorage.getItem('appLanguage') === 'zh-TW' ? TERMS_TEXT_ZH_TW : TERMS_TEXT)}
@@ -112,6 +114,8 @@ export function App() {
   const { t } = useTranslation();
   const currentUserLabel = auth.currentUser?.displayName || auth.currentUser?.email || '';
   const [loggedIn, setLoggedIn] = useState<boolean>(isAuthenticated());
+  const [showLogin, setShowLogin] = useState(false);
+  const [loginInitialMode, setLoginInitialMode] = useState<'login' | 'signup'>('login');
   const [authReady, setAuthReady] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>('home');
   const [trips, setTrips] = useState<Trip[]>([]);
@@ -130,20 +134,10 @@ export function App() {
   const [showLangPicker, setShowLangPicker] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [selectedLanguage, setSelectedLanguage] = useState(() => {
-    const userPicked = localStorage.getItem('userPickedLanguage');
-    const deviceLang = navigator.language || 'en';
-    let detected = 'en';
-    if (deviceLang.startsWith('zh-TW') || deviceLang.startsWith('zh-Hant')) detected = 'zh-TW';
-    else if (deviceLang.startsWith('zh')) detected = 'zh-CN';
-    else if (deviceLang.startsWith('ja')) detected = 'ja';
-    else if (deviceLang.startsWith('ko')) detected = 'ko';
-    // Use user's manual pick if set, otherwise always use device language
-    const lang = userPicked || detected;
-    localStorage.setItem('appLanguage', lang);
-    document.documentElement.lang = lang;
-    return lang;
-  });
+  // Explicit user pick wins; otherwise follow the device language
+  // (zh-HK/zh-TW/zh-MO/zh-Hant and other zh -> 繁體中文, ja -> 日本語,
+  // en/anything else -> English). See detectLanguage in utils/i18n.
+  const [selectedLanguage, setSelectedLanguage] = useState(() => resolveInitialLanguage());
   const [syncing, setSyncing] = useState(false);
   const [importingExcel, setImportingExcel] = useState(false);
   const isSyncingRef = useRef(false);
@@ -181,6 +175,16 @@ export function App() {
       triggerLanguageChangeWithRetry(code);
     }
   };
+
+  // Device-detected (or previously picked) Google-Translate languages
+  // (ja, legacy zh-CN/ko) need Translate loaded on first mount too,
+  // not only when picked in the switcher.
+  useEffect(() => {
+    if (selectedLanguage !== 'zh-TW' && selectedLanguage !== 'en') {
+      loadGoogleTranslate(selectedLanguage);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [formData, setFormData] = useState<Partial<Trip>>({
     name: '',
@@ -1095,6 +1099,7 @@ Return ONLY this JSON, no markdown, no explanation:
     if (confirm('Are you sure you want to logout?')) {
       clearUserSessionData();
       await logout();
+      setShowLogin(false);
       setLoggedIn(false);
     }
   };
@@ -1132,29 +1137,40 @@ Return ONLY this JSON, no markdown, no explanation:
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-purple-100 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-purple-100 dark:from-[#141f3a] dark:via-[#0e1730] dark:to-[#241d4d] flex items-center justify-center p-4">
         <div className="text-center">
           <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-purple-300 to-purple-500 rounded-2xl shadow-lg mb-4">
             <Plane className="w-8 h-8 text-white animate-pulse" />
           </div>
-          <p className="text-sm text-gray-500">{t('Loading your diary...')}</p>
+          <p className="text-sm text-gray-500 dark:text-[#97a6c9]">{t('Loading your diary...')}</p>
         </div>
       </div>
     );
   }
 
-  // Show login page if not authenticated
+  // Signed-out visitors see the public landing page first; login is
+  // reached via its Start free / Sign in calls to action.
   if (!loggedIn) {
-    return <LoginPage onLogin={() => setLoggedIn(true)} />;
+    if (showLogin) {
+      return <LoginPage onLogin={() => setLoggedIn(true)} onBack={() => setShowLogin(false)} initialMode={loginInitialMode} />;
+    }
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-[#0e1730] flex flex-col">
+        <main className="flex-1 w-full">
+          <PublicLandingPage onStartFree={() => { setLoginInitialMode('signup'); setShowLogin(true); }} onSignIn={() => { setLoginInitialMode('login'); setShowLogin(true); }} language={selectedLanguage} onSelectLanguage={handleSelectLanguage} />
+        </main>
+        <AppFooter />
+      </div>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 overflow-x-hidden flex flex-col">
+    <div className="min-h-screen bg-gray-50 dark:bg-[#0e1730] overflow-x-hidden flex flex-col">
       {/* Hidden Google Translate Element */}
       <div id="google_translate_element" style={{ display: 'none' }}></div>
       
       {/* Header */}
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-40">
+      <header className="bg-white dark:bg-[#1a2748] border-b border-gray-200 dark:border-[#2f4069] sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-8">
           <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
             {/* Logo */}
@@ -1165,17 +1181,17 @@ Return ONLY this JSON, no markdown, no explanation:
               <div className="w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-br from-purple-300 to-purple-500 rounded-lg flex items-center justify-center">
                 <Plane className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
               </div>
-              <h1 className="text-lg sm:text-xl font-bold text-gray-900 hidden sm:block">{t('Your Travel Diary')}</h1>
+              <h1 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-[#eef2ff] hidden sm:block">{t('Your Travel Diary')}</h1>
             </div>
 
             {/* Actions - Desktop */}
             <div className="hidden sm:flex items-center gap-1 sm:gap-2">
               <div className="text-right leading-tight max-w-[220px]">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{t('Welcome')}</p>
-                <p className="text-sm font-semibold text-gray-800 truncate">{currentUserLabel}</p>
+                <p className="text-[10px] font-bold text-gray-400 dark:text-[#7e8fb8] uppercase tracking-wider">{t('Welcome')}</p>
+                <p className="text-sm font-semibold text-gray-800 dark:text-[#e6ebfb] truncate">{currentUserLabel}</p>
               </div>
 
-              {/* Settings Dropdown (Logout + Sync + Share) */}
+              {/* Settings Dropdown (Appearance + Logout + Sync + Share) */}
               <div className="relative" ref={settingsDropdownRef}>
                 <button
                   onClick={(e) => {
@@ -1183,33 +1199,33 @@ Return ONLY this JSON, no markdown, no explanation:
                     setShowSettingsDropdown(!showSettingsDropdown);
                     setShowTripSelector(false);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+                  className="flex items-center gap-1.5 px-3 py-2 bg-gray-100 dark:bg-[#22315a] rounded-lg hover:bg-gray-200 dark:hover:bg-[#2a3a66] transition-colors"
                   title={t('Settings')}
                 >
-                  <Settings className="w-4 h-4 text-gray-600" />
-                  <span className="text-sm font-medium text-gray-600 hidden sm:inline">{t('Settings')}</span>
-                  <ChevronDown className="w-3 h-3 text-gray-500" />
+                  <Settings className="w-4 h-4 text-gray-600 dark:text-[#b4c0de]" />
+                  <span className="text-sm font-medium text-gray-600 dark:text-[#b4c0de] hidden sm:inline">{t('Settings')}</span>
+                  <ChevronDown className="w-3 h-3 text-gray-500 dark:text-[#97a6c9]" />
                 </button>
 
                 {showSettingsDropdown && (
-                  <div className="absolute right-0 mt-2 w-64 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
+                  <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#1a2748] rounded-lg shadow-lg border border-gray-200 dark:border-[#2f4069] py-2 z-50">
                     {/* Language */}
                     <button
                       onClick={() => setShowLangPicker(!showLangPicker)}
-                      className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-50"
+                      className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-50 dark:hover:bg-[#0e1730]"
                     >
-                      <Globe className="w-4 h-4 text-gray-600" />
-                      <span className="text-sm text-gray-700 flex-1">{t('Language')}</span>
-                      <ChevronDown className="w-3 h-3 text-gray-400" />
+                      <Globe className="w-4 h-4 text-gray-600 dark:text-[#b4c0de]" />
+                      <span className="text-sm text-gray-700 dark:text-[#d3dbf0] flex-1">{t('Language')}</span>
+                      <ChevronDown className="w-3 h-3 text-gray-400 dark:text-[#7e8fb8]" />
                     </button>
                     {showLangPicker && (
-                      <div className="mx-2 mb-1 bg-gray-50 rounded-lg border border-gray-100 overflow-hidden">
+                      <div className="mx-2 mb-1 bg-gray-50 dark:bg-[#0e1730] rounded-lg border border-gray-100 dark:border-[#26355c] overflow-hidden">
                         {LANGUAGES.map(lang => (
                           <button
                             key={lang.code}
                             onClick={() => handleSelectLanguage(lang.code)}
-                            className={`w-full text-left px-4 py-1.5 text-sm hover:bg-purple-50 hover:text-purple-700 ${
-                              selectedLanguage === lang.code ? 'text-purple-600 font-medium' : 'text-gray-700'
+                            className={`w-full text-left px-4 py-1.5 text-sm hover:bg-purple-50 dark:hover:bg-[#241d4d] hover:text-purple-700 dark:hover:text-purple-300 ${
+                              selectedLanguage === lang.code ? 'text-purple-600 dark:text-purple-300 font-medium' : 'text-gray-700 dark:text-[#d3dbf0]'
                             }`}
                           >
                             {lang.label}
@@ -1218,14 +1234,20 @@ Return ONLY this JSON, no markdown, no explanation:
                       </div>
                     )}
 
+                    {/* Appearance */}
+                    <div className="px-3 py-2">
+                      <span className="block text-sm text-gray-700 dark:text-[#d3dbf0] mb-1.5">{t('Appearance')}</span>
+                      <ThemeToggle labels fullWidth />
+                    </div>
+
                     {/* Sync */}
                     <button
                       onClick={() => { handleSync(); setShowSettingsDropdown(false); }}
                       disabled={syncing}
-                      className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-50 disabled:opacity-50"
+                      className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-50 dark:hover:bg-[#0e1730] disabled:opacity-50"
                     >
-                      <RefreshCw className={`w-4 h-4 text-gray-600 ${syncing ? 'animate-spin' : ''}`} />
-                      <span className="text-sm text-gray-700">{syncing ? 'Syncing...' : 'Sync'}</span>
+                      <RefreshCw className={`w-4 h-4 text-gray-600 dark:text-[#b4c0de] ${syncing ? 'animate-spin' : ''}`} />
+                      <span className="text-sm text-gray-700 dark:text-[#d3dbf0]">{syncing ? 'Syncing...' : 'Sync'}</span>
                     </button>
 
                     {/* Share submenu trigger */}
@@ -1235,54 +1257,54 @@ Return ONLY this JSON, no markdown, no explanation:
                           e.stopPropagation();
                           setShowImportExport(!showImportExport);
                         }}
-                        className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-50"
+                        className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-50 dark:hover:bg-[#0e1730]"
                       >
-                        <Share2 className="w-4 h-4 text-gray-600" />
-                        <span className="text-sm text-gray-700 flex-1">{t('Share')}</span>
-                        <ChevronDown className="w-3 h-3 text-gray-400" />
+                        <Share2 className="w-4 h-4 text-gray-600 dark:text-[#b4c0de]" />
+                        <span className="text-sm text-gray-700 dark:text-[#d3dbf0] flex-1">{t('Share')}</span>
+                        <ChevronDown className="w-3 h-3 text-gray-400 dark:text-[#7e8fb8]" />
                       </button>
 
                       {showImportExport && (
-                        <div className="absolute right-full top-0 mr-1 w-64 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
-                          <div className="px-3 py-2 border-b border-gray-200">
-                            <p className="text-xs font-medium text-gray-500 uppercase">{t('Import / Export')}</p>
+                        <div className="absolute right-full top-0 mr-1 w-64 bg-white dark:bg-[#1a2748] rounded-lg shadow-lg border border-gray-200 dark:border-[#2f4069] py-2 z-50">
+                          <div className="px-3 py-2 border-b border-gray-200 dark:border-[#2f4069]">
+                            <p className="text-xs font-medium text-gray-500 dark:text-[#97a6c9] uppercase">{t('Import / Export')}</p>
                           </div>
                           <div className="p-2 space-y-1">
-                            <button onClick={handleExportCSV} disabled={!currentTrip} className="w-full flex items-center gap-3 px-3 py-2 text-left rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
-                              <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
-                              <div><div className="text-sm font-medium text-gray-900">{t('Export to Excel')}</div><div className="text-xs text-gray-500">{t('Download as CSV file')}</div></div>
+                            <button onClick={handleExportCSV} disabled={!currentTrip} className="w-full flex items-center gap-3 px-3 py-2 text-left rounded-lg hover:bg-gray-50 dark:hover:bg-[#0e1730] disabled:opacity-50 disabled:cursor-not-allowed">
+                              <FileSpreadsheet className="w-5 h-5 text-emerald-600 dark:text-emerald-300" />
+                              <div><div className="text-sm font-medium text-gray-900 dark:text-[#eef2ff]">{t('Export to Excel')}</div><div className="text-xs text-gray-500 dark:text-[#97a6c9]">{t('Download as CSV file')}</div></div>
                             </button>
-                            <button onClick={handleExportTrip} disabled={!currentTrip} className="w-full flex items-center gap-3 px-3 py-2 text-left rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
-                              <Download className="w-5 h-5 text-green-600" />
-                              <div><div className="text-sm font-medium text-gray-900">{t('Export Trip')}</div><div className="text-xs text-gray-500">{t('Download as JSON file')}</div></div>
+                            <button onClick={handleExportTrip} disabled={!currentTrip} className="w-full flex items-center gap-3 px-3 py-2 text-left rounded-lg hover:bg-gray-50 dark:hover:bg-[#0e1730] disabled:opacity-50 disabled:cursor-not-allowed">
+                              <Download className="w-5 h-5 text-green-600 dark:text-green-300" />
+                              <div><div className="text-sm font-medium text-gray-900 dark:text-[#eef2ff]">{t('Export Trip')}</div><div className="text-xs text-gray-500 dark:text-[#97a6c9]">{t('Download as JSON file')}</div></div>
                             </button>
-                            <button onClick={() => fileInputRef.current?.click()} className="w-full flex items-center gap-3 px-3 py-2 text-left rounded-lg hover:bg-gray-50">
-                              <Upload className="w-5 h-5 text-blue-600" />
-                              <div><div className="text-sm font-medium text-gray-900">{t('Import Trip')}</div><div className="text-xs text-gray-500">{t('Upload JSON file')}</div></div>
+                            <button onClick={() => fileInputRef.current?.click()} className="w-full flex items-center gap-3 px-3 py-2 text-left rounded-lg hover:bg-gray-50 dark:hover:bg-[#0e1730]">
+                              <Upload className="w-5 h-5 text-blue-600 dark:text-blue-300" />
+                              <div><div className="text-sm font-medium text-gray-900 dark:text-[#eef2ff]">{t('Import Trip')}</div><div className="text-xs text-gray-500 dark:text-[#97a6c9]">{t('Upload JSON file')}</div></div>
                             </button>
-                            <button onClick={() => { setShowImportExport(false); excelInputRef.current?.click(); }} disabled={!currentTrip} className="w-full flex items-center gap-3 px-3 py-2 text-left rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
-                              <FileSpreadsheet className="w-5 h-5 text-purple-600" />
-                              <div><div className="text-sm font-medium text-gray-900">Import from Excel</div><div className="text-xs text-gray-500">AI parses any format</div></div>
+                            <button onClick={() => { setShowImportExport(false); excelInputRef.current?.click(); }} disabled={!currentTrip} className="w-full flex items-center gap-3 px-3 py-2 text-left rounded-lg hover:bg-gray-50 dark:hover:bg-[#0e1730] disabled:opacity-50 disabled:cursor-not-allowed">
+                              <FileSpreadsheet className="w-5 h-5 text-purple-600 dark:text-purple-300" />
+                              <div><div className="text-sm font-medium text-gray-900 dark:text-[#eef2ff]">Import from Excel</div><div className="text-xs text-gray-500 dark:text-[#97a6c9]">AI parses any format</div></div>
                             </button>                          </div>
                         </div>
                       )}
                     </div>
 
-                    <div className="border-t border-gray-100 mt-1 pt-1">
+                    <div className="border-t border-gray-100 dark:border-[#26355c] mt-1 pt-1">
                       <button
                         onClick={() => { setShowChangePassword(true); setShowSettingsDropdown(false); setShowPasswordModal(true); }}
-                        className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-50"
+                        className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-50 dark:hover:bg-[#0e1730]"
                       >
-                        <Lock className="w-4 h-4 text-gray-600" />
-                        <span className="text-sm text-gray-700">{t('Change Password')}</span>
+                        <Lock className="w-4 h-4 text-gray-600 dark:text-[#b4c0de]" />
+                        <span className="text-sm text-gray-700 dark:text-[#d3dbf0]">{t('Change Password')}</span>
                       </button>
 
                       <button
                         onClick={() => { handleLogout(); setShowSettingsDropdown(false); }}
-                        className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-red-50"
+                        className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-red-50 dark:hover:bg-red-500/10"
                       >
-                        <LogOut className="w-4 h-4 text-red-500" />
-                        <span className="text-sm text-red-600">{t('Logout')}</span>
+                        <LogOut className="w-4 h-4 text-red-500 dark:text-red-400" />
+                        <span className="text-sm text-red-600 dark:text-red-300">{t('Logout')}</span>
                       </button>
                     </div>
                   </div>
@@ -1316,12 +1338,12 @@ Return ONLY this JSON, no markdown, no explanation:
                     setShowImportExport(false);
                     setShowSettingsDropdown(false);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-purple-100 rounded-lg hover:bg-purple-200 transition-colors max-w-[220px]"
+                  className="flex items-center gap-1.5 px-3 py-2 bg-purple-100 dark:bg-[#2e2560] rounded-lg hover:bg-purple-200 dark:hover:bg-[#3a2f78] transition-colors max-w-[220px]"
                 >
-                  <span className="text-sm font-medium text-purple-700 truncate flex-1">
+                  <span className="text-sm font-medium text-purple-700 dark:text-purple-300 truncate flex-1">
                     {currentTrip ? currentTrip.name : 'Select Trip'}
                   </span>
-                  <ChevronDown className="w-4 h-4 text-purple-500 flex-shrink-0" />
+                  <ChevronDown className="w-4 h-4 text-purple-500 dark:text-purple-300 flex-shrink-0" />
                 </button>
 
                 {showTripSelector && (() => {
@@ -1331,9 +1353,9 @@ Return ONLY this JSON, no markdown, no explanation:
                   const tripsToShow = showPastTrips ? pastTripsList : upcomingTrips;
                   
                   return (
-                    <div className="absolute right-0 mt-2 w-64 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
-                      <div className="px-3 py-2 border-b border-gray-200">
-                        <p className="text-xs font-medium text-gray-500 uppercase">
+                    <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#1a2748] rounded-lg shadow-lg border border-gray-200 dark:border-[#2f4069] py-2 z-50">
+                      <div className="px-3 py-2 border-b border-gray-200 dark:border-[#2f4069]">
+                        <p className="text-xs font-medium text-gray-500 dark:text-[#97a6c9] uppercase">
                           {showPastTrips ? 'Past Trips' : 'Upcoming Trips'}
                         </p>
                       </div>
@@ -1341,16 +1363,16 @@ Return ONLY this JSON, no markdown, no explanation:
                          {tripsToShow.map(trip => (
                            <div
                              key={trip.id}
-                             className="flex items-center justify-between px-3 py-2 hover:bg-gray-50"
+                             className="flex items-center justify-between px-3 py-2 hover:bg-gray-50 dark:hover:bg-[#0e1730]"
                            >
                              <button
                                onClick={() => selectTrip(trip.id)}
                                className={`flex-1 text-left ${
-                                 currentTripId === trip.id ? 'text-purple-600 font-medium' : 'text-gray-700'
+                                 currentTripId === trip.id ? 'text-purple-600 dark:text-purple-300 font-medium' : 'text-gray-700 dark:text-[#d3dbf0]'
                                }`}
                              >
                                <div className="text-sm font-medium break-words whitespace-normal">{trip.name}</div>
-                               <div className="text-xs text-gray-500 break-words whitespace-normal leading-snug">
+                               <div className="text-xs text-gray-500 dark:text-[#97a6c9] break-words whitespace-normal leading-snug">
                                  {trip.destinations && trip.destinations.length > 0
                                    ? trip.destinations
                                        .slice()
@@ -1363,14 +1385,14 @@ Return ONLY this JSON, no markdown, no explanation:
                              {trip.userId === auth.currentUser?.uid ? (
                              <button
                                onClick={() => deleteTrip(trip.id)}
-                               className="p-1 text-gray-400 hover:text-red-600 flex-shrink-0"
+                               className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-red-600 dark:hover:text-red-300 flex-shrink-0"
                              >
                                <X className="w-4 h-4" />
                              </button>
                              ) : (
                              <button
                                onClick={() => quitTrip(trip.id)}
-                               className="p-1 text-gray-400 hover:text-orange-600 flex-shrink-0"
+                               className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-orange-600 dark:hover:text-orange-300 flex-shrink-0"
                                title="Quit trip"
                              >
                                <LogOut className="w-4 h-4" />
@@ -1378,7 +1400,7 @@ Return ONLY this JSON, no markdown, no explanation:
                              )}
                              <button
                                onClick={(e) => { e.stopPropagation(); setShowTripSelector(false); setSharingTrip(trip); }}
-                               className="p-1 text-gray-400 hover:text-purple-600 flex-shrink-0"
+                               className="p-1 text-gray-400 dark:text-[#7e8fb8] hover:text-purple-600 dark:hover:text-purple-300 flex-shrink-0"
                                title="Share trip"
                              >
                                <Users className="w-4 h-4" />
@@ -1387,14 +1409,14 @@ Return ONLY this JSON, no markdown, no explanation:
                          ))}
                        </div>
                        {tripsToShow.length === 0 && (
-                         <div className="px-3 py-4 text-center text-sm text-gray-500">
+                         <div className="px-3 py-4 text-center text-sm text-gray-500 dark:text-[#97a6c9]">
                            {showPastTrips ? 'No past trips' : 'No upcoming trips'}
                          </div>
                        )}
-                       <div className="px-3 py-2 border-t border-gray-200">
+                       <div className="px-3 py-2 border-t border-gray-200 dark:border-[#2f4069]">
                          <button
                            onClick={() => setShowPastTrips(!showPastTrips)}
-                           className="w-full text-left text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-200 font-medium border border-gray-300 rounded px-3 py-1.5"
+                           className="w-full text-left text-sm text-gray-600 dark:text-[#b4c0de] hover:text-gray-800 dark:hover:text-[#e6ebfb] hover:bg-gray-200 dark:hover:bg-[#2a3a66] font-medium border border-gray-300 dark:border-[#3a4f7d] rounded px-3 py-1.5"
                          >
                            {showPastTrips 
                              ? `← ${t('Upcoming Trips')} (${upcomingTrips.length})`
@@ -1419,7 +1441,7 @@ Return ONLY this JSON, no markdown, no explanation:
               {/* Join Trip Button */}
               <button
                 onClick={() => setSharingTrip({ id: '', userId: '', name: '', startDate: '', endDate: '', destination: '', destinations: [] })}
-                className="flex items-center gap-1.5 px-3 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-2 bg-gray-100 dark:bg-[#22315a] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-200 dark:hover:bg-[#2a3a66] transition-colors"
                 title={t('Join Trip')}
                 aria-label={t('Join Trip')}
               >
@@ -1429,13 +1451,13 @@ Return ONLY this JSON, no markdown, no explanation:
             </div>
 
             {/* Mobile Menu Button */}
-            <div className="sm:hidden">
+            <div className="sm:hidden flex items-center gap-2">
               <button
                 onClick={() => setMobileMenuOpen(true)}
-                className="flex items-center justify-center w-10 h-10 bg-gray-100 rounded-lg"
+                className="flex items-center justify-center w-10 h-10 bg-gray-100 dark:bg-[#22315a] rounded-lg"
                 aria-label={t('Open navigation menu')}
               >
-                <Menu className="w-5 h-5 text-gray-600" />
+                <Menu className="w-5 h-5 text-gray-600 dark:text-[#b4c0de]" />
               </button>
             </div>
           </div>
@@ -1454,8 +1476,8 @@ Return ONLY this JSON, no markdown, no explanation:
                   onClick={() => { setActiveTab(tab.id); if (tab.id === 'home') setShowTripHome(true); }}
                   className={`flex-1 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-3 sm:py-4 border-b-2 transition-colors ${
                     activeTab === tab.id
-                      ? 'border-purple-400 text-purple-600 bg-purple-50'
-                      : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                      ? 'border-purple-400 text-purple-600 dark:text-purple-300 bg-purple-50 dark:bg-[#241d4d]'
+                      : 'border-transparent text-gray-500 dark:text-[#97a6c9] hover:text-gray-700 dark:hover:text-[#d3dbf0] hover:border-gray-300 dark:hover:border-[#3a4f7d]'
                   }`}
                 >
                   <Icon className="w-5 h-5" />
@@ -1479,7 +1501,7 @@ Return ONLY this JSON, no markdown, no explanation:
           {/* Sidebar panel */}
           <div
             ref={mobileMenuRef}
-            className={`relative w-72 max-w-[85vw] bg-white h-full flex flex-col shadow-2xl ml-auto transition-transform duration-300 ease-out ${mobileMenuVisible ? 'translate-x-0' : 'translate-x-full'}`}
+            className={`relative w-72 max-w-[85vw] bg-white dark:bg-[#1a2748] h-full flex flex-col shadow-2xl ml-auto transition-transform duration-300 ease-out ${mobileMenuVisible ? 'translate-x-0' : 'translate-x-full'}`}
           >
             <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-r from-purple-500 to-purple-600">
               <div className="flex items-center gap-2">
@@ -1497,12 +1519,12 @@ Return ONLY this JSON, no markdown, no explanation:
             <div className="flex-1 overflow-y-auto">
 
               {/* Current user */}
-              <p className="px-4 pt-5 text-[10px] font-bold text-purple-500 uppercase tracking-wider">{t('Welcome')}</p>
-              <p className="px-4 pb-3 text-sm font-semibold text-gray-900 truncate">{currentUserLabel}</p>
+              <p className="px-4 pt-5 text-[10px] font-bold text-purple-500 dark:text-purple-300 uppercase tracking-wider">{t('Welcome')}</p>
+              <p className="px-4 pb-3 text-sm font-semibold text-gray-900 dark:text-[#eef2ff] truncate">{currentUserLabel}</p>
 
               {/* Trips section */}
               <div className="px-4 pb-3">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">{t('My Trips')}</p>
+                <p className="text-[10px] font-bold text-gray-400 dark:text-[#7e8fb8] uppercase tracking-wider mb-2">{t('My Trips')}</p>
                 {(() => {
                   const today = new Date().toISOString().split('T')[0];
                   const upcomingTrips = sortedTrips.filter(t => t.startDate >= today);
@@ -1514,17 +1536,17 @@ Return ONLY this JSON, no markdown, no explanation:
                         {tripsToShow.map(trip => (
                           <div key={trip.id} className={`group flex items-center gap-1 rounded-xl px-2 py-2 transition-colors ${
                             currentTripId === trip.id
-                              ? 'bg-purple-100 border border-purple-200'
-                              : 'hover:bg-gray-50 border border-transparent'
+                              ? 'bg-purple-100 dark:bg-[#2e2560] border border-purple-200 dark:border-purple-400/35'
+                              : 'hover:bg-gray-50 dark:hover:bg-[#0e1730] border border-transparent'
                           }`}>
                             <button
                               onClick={() => { selectTrip(trip.id); setMobileMenuOpen(false); }}
                               className="flex-1 text-left min-w-0"
                             >
                               <div className={`text-sm font-semibold truncate ${
-                                currentTripId === trip.id ? 'text-purple-700' : 'text-gray-800'
+                                currentTripId === trip.id ? 'text-purple-700 dark:text-purple-300' : 'text-gray-800 dark:text-[#e6ebfb]'
                               }`}>{trip.name}</div>
-                              <div className="text-xs text-gray-400 truncate mt-0.5">
+                              <div className="text-xs text-gray-400 dark:text-[#7e8fb8] truncate mt-0.5">
                                 {trip.destinations?.length
                                   ? trip.destinations.slice().sort((a, b) => a.startDate.localeCompare(b.startDate)).map(d => d.name).join(' → ')
                                   : trip.destination}
@@ -1532,21 +1554,21 @@ Return ONLY this JSON, no markdown, no explanation:
                             </button>
                             <button
                               onClick={() => { setSharingTrip(trip); setMobileMenuOpen(false); }}
-                              className="p-1.5 rounded-lg text-gray-300 hover:text-purple-500 hover:bg-purple-50 flex-shrink-0"
+                              className="p-1.5 rounded-lg text-gray-300 dark:text-[#64769f] hover:text-purple-500 dark:hover:text-purple-300 hover:bg-purple-50 dark:hover:bg-[#241d4d] flex-shrink-0"
                             >
                               <Users className="w-3.5 h-3.5" />
                             </button>
                             {trip.userId === auth.currentUser?.uid ? (
                             <button
                               onClick={() => deleteTrip(trip.id)}
-                              className="p-1.5 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 flex-shrink-0"
+                              className="p-1.5 rounded-lg text-gray-300 dark:text-[#64769f] hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 flex-shrink-0"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
                             ) : (
                             <button
                               onClick={() => quitTrip(trip.id)}
-                              className="p-1.5 rounded-lg text-gray-300 hover:text-orange-500 hover:bg-orange-50 flex-shrink-0"
+                              className="p-1.5 rounded-lg text-gray-300 dark:text-[#64769f] hover:text-orange-500 dark:hover:text-orange-300 hover:bg-orange-50 dark:hover:bg-orange-500/10 flex-shrink-0"
                               title="Quit trip"
                             >
                               <LogOut className="w-3.5 h-3.5" />
@@ -1555,14 +1577,14 @@ Return ONLY this JSON, no markdown, no explanation:
                           </div>
                         ))}
                         {tripsToShow.length === 0 && (
-                          <p className="text-xs text-center text-gray-400 py-3">
+                          <p className="text-xs text-center text-gray-400 dark:text-[#7e8fb8] py-3">
                             {showPastTrips ? 'No past trips' : 'No upcoming trips'}
                           </p>
                         )}
                       </div>
                       <button
                         onClick={() => setShowPastTrips(p => !p)}
-                        className="mt-2 w-full text-xs text-purple-500 font-medium py-2 bg-purple-50 hover:bg-purple-100 rounded-lg transition-colors"
+                        className="mt-2 w-full text-xs text-purple-500 dark:text-purple-300 font-medium py-2 bg-purple-50 dark:bg-[#241d4d] hover:bg-purple-100 dark:hover:bg-[#2e2560] rounded-lg transition-colors"
                       >
                         {showPastTrips ? `← ${t('Upcoming Trips')} (${upcomingTrips.length})` : `${t('Past Trips')} (${pastTripsList.length})`}
                       </button>
@@ -1571,28 +1593,28 @@ Return ONLY this JSON, no markdown, no explanation:
                 })()}
               </div>
 
-              <div className="h-px bg-gray-100 mx-4" />
+              <div className="h-px bg-gray-100 dark:bg-[#22315a] mx-4" />
 
               {/* Actions */}
               <div className="px-4 pt-4 pb-3 space-y-1">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">{t('Actions')}</p>
+                <p className="text-[10px] font-bold text-gray-400 dark:text-[#7e8fb8] uppercase tracking-wider mb-2">{t('Actions')}</p>
 
                 <button
                   onClick={() => { setShowTripForm(true); setMobileMenuOpen(false); }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 hover:bg-purple-50 hover:text-purple-700 transition-colors"
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 dark:text-[#d3dbf0] hover:bg-purple-50 dark:hover:bg-[#241d4d] hover:text-purple-700 dark:hover:text-purple-300 transition-colors"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center flex-shrink-0">
-                    <Plus className="w-4 h-4 text-purple-600" />
+                  <div className="w-8 h-8 rounded-lg bg-purple-100 dark:bg-[#2e2560] flex items-center justify-center flex-shrink-0">
+                    <Plus className="w-4 h-4 text-purple-600 dark:text-purple-300" />
                   </div>
                   {t('New Trip')}
                 </button>
 
                 <button
                   onClick={() => { setSharingTrip({ id: '', userId: '', name: '', startDate: '', endDate: '', destination: '', destinations: [] }); setMobileMenuOpen(false); }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 dark:text-[#d3dbf0] hover:bg-blue-50 dark:hover:bg-blue-500/10 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center flex-shrink-0">
-                    <Users className="w-4 h-4 text-blue-600" />
+                  <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center flex-shrink-0">
+                    <Users className="w-4 h-4 text-blue-600 dark:text-blue-300" />
                   </div>
                   {t('Join a Trip')}
                 </button>
@@ -1600,39 +1622,39 @@ Return ONLY this JSON, no markdown, no explanation:
                 <button
                   onClick={handleSync}
                   disabled={syncing}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 hover:bg-green-50 hover:text-green-700 transition-colors disabled:opacity-50"
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 dark:text-[#d3dbf0] hover:bg-green-50 dark:hover:bg-green-500/10 hover:text-green-700 dark:hover:text-green-300 transition-colors disabled:opacity-50"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-green-100 flex items-center justify-center flex-shrink-0">
-                    <RefreshCw className={`w-4 h-4 text-green-600 ${syncing ? 'animate-spin' : ''}`} />
+                  <div className="w-8 h-8 rounded-lg bg-green-100 dark:bg-green-500/20 flex items-center justify-center flex-shrink-0">
+                    <RefreshCw className={`w-4 h-4 text-green-600 dark:text-green-300 ${syncing ? 'animate-spin' : ''}`} />
                   </div>
                   {syncing ? t('Syncing...') : t('Sync')}
                 </button>
               </div>
 
-              <div className="h-px bg-gray-100 mx-4" />
+              <div className="h-px bg-gray-100 dark:bg-[#22315a] mx-4" />
 
               {/* Import / Export */}
               <div className="px-4 pt-4 pb-3 space-y-1">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">{t('Import / Export')}</p>
+                <p className="text-[10px] font-bold text-gray-400 dark:text-[#7e8fb8] uppercase tracking-wider mb-2">{t('Import / Export')}</p>
 
                 {[
-                  { icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600" />, bg: 'bg-emerald-100', label: t('Export to Excel'), sub: t('Download as CSV file'), action: () => { handleExportCSV(); setMobileMenuOpen(false); }, disabled: !currentTrip },
-                  { icon: <Download className="w-4 h-4 text-green-600" />, bg: 'bg-green-100', label: t('Export Trip'), sub: t('Download as JSON file'), action: () => { handleExportTrip(); setMobileMenuOpen(false); }, disabled: !currentTrip },
-                  { icon: <Upload className="w-4 h-4 text-blue-600" />, bg: 'bg-blue-100', label: t('Import Trip'), sub: t('Upload JSON file'), action: () => { fileInputRef.current?.click(); setMobileMenuOpen(false); }, disabled: false },
-                  { icon: <FileSpreadsheet className="w-4 h-4 text-purple-600" />, bg: 'bg-purple-100', label: 'Import from Excel', sub: 'AI parses any format', action: () => { excelInputRef.current?.click(); setMobileMenuOpen(false); }, disabled: !currentTrip },
+                  { icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />, bg: 'bg-emerald-100 dark:bg-emerald-500/20', label: t('Export to Excel'), sub: t('Download as CSV file'), action: () => { handleExportCSV(); setMobileMenuOpen(false); }, disabled: !currentTrip },
+                  { icon: <Download className="w-4 h-4 text-green-600 dark:text-green-300" />, bg: 'bg-green-100 dark:bg-green-500/20', label: t('Export Trip'), sub: t('Download as JSON file'), action: () => { handleExportTrip(); setMobileMenuOpen(false); }, disabled: !currentTrip },
+                  { icon: <Upload className="w-4 h-4 text-blue-600 dark:text-blue-300" />, bg: 'bg-blue-100 dark:bg-blue-500/20', label: t('Import Trip'), sub: t('Upload JSON file'), action: () => { fileInputRef.current?.click(); setMobileMenuOpen(false); }, disabled: false },
+                  { icon: <FileSpreadsheet className="w-4 h-4 text-purple-600 dark:text-purple-300" />, bg: 'bg-purple-100 dark:bg-[#2e2560]', label: 'Import from Excel', sub: 'AI parses any format', action: () => { excelInputRef.current?.click(); setMobileMenuOpen(false); }, disabled: !currentTrip },
                 ].map(({ icon, bg, label, sub, action, disabled }) => (
                   <button
                     key={label}
                     onClick={action}
                     disabled={disabled}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-40 text-left"
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 dark:text-[#d3dbf0] hover:bg-gray-50 dark:hover:bg-[#0e1730] transition-colors disabled:opacity-40 text-left"
                   >
                     <div className={`w-8 h-8 rounded-lg ${bg} flex items-center justify-center flex-shrink-0`}>
                       {icon}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-medium text-gray-800 truncate">{label}</div>
-                      <div className="text-xs text-gray-400">{sub}</div>
+                      <div className="text-sm font-medium text-gray-800 dark:text-[#e6ebfb] truncate">{label}</div>
+                      <div className="text-xs text-gray-400 dark:text-[#7e8fb8]">{sub}</div>
                     </div>
                   </button>
                 ))}
@@ -1640,27 +1662,31 @@ Return ONLY this JSON, no markdown, no explanation:
             </div>
 
             {/* Sidebar footer */}
-            <div className="border-t border-gray-100 px-4 py-3 space-y-1">
+            <div className="border-t border-gray-100 dark:border-[#26355c] px-4 py-3 space-y-1">
+              <div className="px-3 py-2 min-w-0">
+                <span className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1.5">{t('Appearance')}</span>
+                <ThemeToggle labels fullWidth />
+              </div>
               {/* Language picker */}
               <div>
                 <button
                   onClick={() => setShowLangPicker(p => !p)}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 dark:text-[#d3dbf0] hover:bg-gray-50 dark:hover:bg-[#0e1730] transition-colors"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
-                    <Globe className="w-4 h-4 text-gray-600" />
+                  <div className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-[#22315a] flex items-center justify-center flex-shrink-0">
+                    <Globe className="w-4 h-4 text-gray-600 dark:text-[#b4c0de]" />
                   </div>
                   <span className="flex-1 text-left">{t('Language')}</span>
-                  <ChevronDown className="w-3 h-3 text-gray-400" />
+                  <ChevronDown className="w-3 h-3 text-gray-400 dark:text-[#7e8fb8]" />
                 </button>
                 {showLangPicker && (
-                  <div className="mt-1 mx-1 bg-gray-50 rounded-lg border border-gray-100 overflow-hidden">
+                  <div className="mt-1 mx-1 bg-gray-50 dark:bg-[#0e1730] rounded-lg border border-gray-100 dark:border-[#26355c] overflow-hidden">
                     {LANGUAGES.map(lang => (
                       <button
                         key={lang.code}
                         onClick={() => handleSelectLanguage(lang.code)}
-                        className={`w-full text-left px-4 py-2 text-sm hover:bg-purple-50 hover:text-purple-700 ${
-                          selectedLanguage === lang.code ? 'text-purple-600 font-medium' : 'text-gray-700'
+                        className={`w-full text-left px-4 py-2 text-sm hover:bg-purple-50 dark:hover:bg-[#241d4d] hover:text-purple-700 dark:hover:text-purple-300 ${
+                          selectedLanguage === lang.code ? 'text-purple-600 dark:text-purple-300 font-medium' : 'text-gray-700 dark:text-[#d3dbf0]'
                         }`}
                       >
                         {lang.label}
@@ -1671,19 +1697,19 @@ Return ONLY this JSON, no markdown, no explanation:
               </div>
               <button
                 onClick={() => { setShowChangePassword(true); setShowPasswordModal(true); setMobileMenuOpen(false); }}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-700 dark:text-[#d3dbf0] hover:bg-gray-50 dark:hover:bg-[#0e1730] transition-colors"
               >
-                <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
-                  <Lock className="w-4 h-4 text-gray-600" />
+                <div className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-[#22315a] flex items-center justify-center flex-shrink-0">
+                  <Lock className="w-4 h-4 text-gray-600 dark:text-[#b4c0de]" />
                 </div>
                 {t('Change Password')}
               </button>
               <button
                 onClick={() => { handleLogout(); setMobileMenuOpen(false); }}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition-colors"
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-600 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
               >
-                <div className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center flex-shrink-0">
-                  <LogOut className="w-4 h-4 text-red-600" />
+                <div className="w-8 h-8 rounded-lg bg-red-100 dark:bg-red-500/20 flex items-center justify-center flex-shrink-0">
+                  <LogOut className="w-4 h-4 text-red-600 dark:text-red-300" />
                 </div>
                 {t('Logout')}
               </button>
@@ -1695,64 +1721,64 @@ Return ONLY this JSON, no markdown, no explanation:
 
       {/* Trip Form Modal */}
       {showTripForm && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={resetForm}>
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={resetForm}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-[#2f4069]">
               <h3 className="text-lg font-semibold">{t('Create New Trip')}</h3>
-              <button onClick={resetForm} className="text-gray-400 hover:text-gray-600">
+              <button onClick={resetForm} className="text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             
             <form onSubmit={handleCreateTrip} noValidate className="p-4 space-y-4">
               {tripFormError && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                <div role="alert" className="rounded-lg border border-red-200 dark:border-red-400/40 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
                   {tripFormError}
                 </div>
               )}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Trip Name')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Trip Name')}</label>
                 <input
                   type="text"
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder="e.g., Summer Vacation 2026"
                 />
               </div>
 
               <div className="space-y-4">
-                <label className="block text-sm font-medium text-gray-700">{t('Destinations')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0]">{t('Destinations')}</label>
                 {newTripDestinations.map((segment, index) => (
-                  <div key={segment.id} className="bg-gray-50 p-3 rounded-lg border border-gray-200 relative">
+                  <div key={segment.id} className="bg-gray-50 dark:bg-[#0e1730] p-3 rounded-lg border border-gray-200 dark:border-[#2f4069] relative">
                     <button
                       type="button"
                       onClick={() => removeDestinationSegment(index)}
-                      className="absolute top-2 right-2 text-red-500 hover:text-red-700"
+                      className="absolute top-2 right-2 text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
                     >
                       <X className="w-4 h-4" />
                     </button>
                     <div className="space-y-3">
                       <div>
-                        <label className="block text-xs font-medium text-gray-600 mb-1">{t('Destination Name')}</label>
+                        <label className="block text-xs font-medium text-gray-600 dark:text-[#b4c0de] mb-1">{t('Destination Name')}</label>
                         <input
                           type="text"
                           required
                           value={segment.name}
                           onChange={(e) => updateDestinationSegment(index, 'name', e.target.value)}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm"
+                          className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm"
                           placeholder="e.g., Tokyo, Japan"
                         />
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-xs font-medium text-gray-600 mb-1">{t('Start Date')}</label>
+                          <label className="block text-xs font-medium text-gray-600 dark:text-[#b4c0de] mb-1">{t('Start Date')}</label>
                           <button
                             type="button"
                             onClick={() => openNewTripDatePicker('segment', index, 'start')}
-                            className={`w-full px-3 py-2 border border-gray-300 rounded-lg text-left text-sm transition-colors hover:bg-gray-50 focus:ring-2 focus:ring-purple-400 focus:border-transparent ${
-                              segment.startDate ? 'text-gray-900 font-medium' : 'text-gray-400'
+                            className={`w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg text-left text-sm transition-colors hover:bg-gray-50 dark:hover:bg-[#0e1730] focus:ring-2 focus:ring-purple-400 focus:border-transparent ${
+                              segment.startDate ? 'text-gray-900 dark:text-[#eef2ff] font-medium' : 'text-gray-400 dark:text-[#7e8fb8]'
                             }`}
                           >
                             {segment.startDate
@@ -1761,12 +1787,12 @@ Return ONLY this JSON, no markdown, no explanation:
                           </button>
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-gray-600 mb-1">{t('End Date')}</label>
+                          <label className="block text-xs font-medium text-gray-600 dark:text-[#b4c0de] mb-1">{t('End Date')}</label>
                           <button
                             type="button"
                             onClick={() => openNewTripDatePicker('segment', index, 'end')}
-                            className={`w-full px-3 py-2 border border-gray-300 rounded-lg text-left text-sm transition-colors hover:bg-gray-50 focus:ring-2 focus:ring-purple-400 focus:border-transparent ${
-                              segment.endDate ? 'text-gray-900 font-medium' : 'text-gray-400'
+                            className={`w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg text-left text-sm transition-colors hover:bg-gray-50 dark:hover:bg-[#0e1730] focus:ring-2 focus:ring-purple-400 focus:border-transparent ${
+                              segment.endDate ? 'text-gray-900 dark:text-[#eef2ff] font-medium' : 'text-gray-400 dark:text-[#7e8fb8]'
                             }`}
                           >
                             {segment.endDate
@@ -1781,13 +1807,13 @@ Return ONLY this JSON, no markdown, no explanation:
                 
                 {newTripDestinations.length === 0 && (
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">{t('Primary Destination')}</label>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Primary Destination')}</label>
                     <input
                       type="text"
                       required
                       value={formData.destination}
                       onChange={(e) => setFormData({ ...formData, destination: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                       placeholder="e.g., Paris, France"
                     />
                   </div>
@@ -1796,7 +1822,7 @@ Return ONLY this JSON, no markdown, no explanation:
                 <button
                   type="button"
                   onClick={addDestinationSegment}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2 border border-dashed border-gray-300 rounded-lg hover:bg-gray-50 text-gray-600 hover:text-gray-900"
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2 border border-dashed border-gray-300 dark:border-[#3a4f7d] rounded-lg hover:bg-gray-50 dark:hover:bg-[#0e1730] text-gray-600 dark:text-[#b4c0de] hover:text-gray-900 dark:hover:text-[#eef2ff]"
                 >
                   <Plus className="w-4 h-4" />
                   <span className="text-sm font-medium">{t('Add Multiple Destinations')}</span>
@@ -1805,22 +1831,22 @@ Return ONLY this JSON, no markdown, no explanation:
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('Start Date')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Start Date')}</label>
                   <button
                     type="button"
                     onClick={() => openNewTripDatePicker('trip', 0, 'start')}
-                    className={`w-full px-3 py-2 border border-gray-300 rounded-lg text-left transition-colors hover:bg-gray-50 focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.startDate ? 'text-gray-900 font-medium' : 'text-gray-400'}`}
+                    className={`w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg text-left transition-colors hover:bg-gray-50 dark:hover:bg-[#0e1730] focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.startDate ? 'text-gray-900 dark:text-[#eef2ff] font-medium' : 'text-gray-400 dark:text-[#7e8fb8]'}`}
                   >
                     {formData.startDate ? new Date(formData.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : t('Select date...')}
                   </button>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('End Date')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('End Date')}</label>
                   <button
                     type="button"
                     onClick={() => openNewTripDatePicker('trip', 0, 'end')}
-                    className={`w-full px-3 py-2 border border-gray-300 rounded-lg text-left transition-colors hover:bg-gray-50 focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.endDate ? 'text-gray-900 font-medium' : 'text-gray-400'}`}
+                    className={`w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg text-left transition-colors hover:bg-gray-50 dark:hover:bg-[#0e1730] focus:ring-2 focus:ring-purple-400 focus:border-transparent ${formData.endDate ? 'text-gray-900 dark:text-[#eef2ff] font-medium' : 'text-gray-400 dark:text-[#7e8fb8]'}`}
                   >
                     {formData.endDate ? new Date(formData.endDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : t('Select date...')}
                   </button>
@@ -1828,10 +1854,10 @@ Return ONLY this JSON, no markdown, no explanation:
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">{t('Cover Photo URL (optional)')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-2">{t('Cover Photo URL (optional)')}</label>
                 <div className="space-y-2">
                   {formData.coverPhoto && (
-                    <div className="relative w-full h-32 rounded-lg overflow-hidden border border-gray-200">
+                    <div className="relative w-full h-32 rounded-lg overflow-hidden border border-gray-200 dark:border-[#2f4069]">
                       <img src={formData.coverPhoto} alt="Cover" className="w-full h-full object-cover" onError={(e) => (e.currentTarget.style.display = 'none')} />
                     </div>
                   )}
@@ -1839,7 +1865,7 @@ Return ONLY this JSON, no markdown, no explanation:
                     type="url"
                     value={formData.coverPhoto || ''}
                     onChange={(e) => setFormData({ ...formData, coverPhoto: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm"
                     placeholder="https://example.com/photo.jpg"
                   />
                 </div>
@@ -1855,7 +1881,7 @@ Return ONLY this JSON, no markdown, no explanation:
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                  className="px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                 >
                   {t('Cancel')}
                 </button>
@@ -1864,9 +1890,9 @@ Return ONLY this JSON, no markdown, no explanation:
 
             {/* Date Picker Modal for New Trip */}
             {newTripDatePickerOpen && newTripDatePickerContext && (
-              <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setNewTripDatePickerOpen(false); setNewTripDatePickerContext(null); setNewTripSelectedStartDate(null); }}>
+              <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => { setNewTripDatePickerOpen(false); setNewTripDatePickerContext(null); setNewTripSelectedStartDate(null); }}>
                 <div
-                  className="bg-white rounded-lg shadow-xl p-6 max-w-sm w-full"
+                  className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl p-6 max-w-sm w-full"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <CalendarPicker
@@ -1891,7 +1917,7 @@ Return ONLY this JSON, no markdown, no explanation:
                     calendarNavigationProps={newTripCalendarNavigationProps}
                     header={
                       <div className="mb-4">
-                        <h3 className="text-lg font-semibold text-gray-900">
+                        <h3 className="text-lg font-semibold text-gray-900 dark:text-[#eef2ff]">
                           Select {newTripDatePickerContext.field === 'start' ? (newTripSelectedStartDate ? 'End' : 'Start') : 'End'} Date
                         </h3>
                       </div>
@@ -1901,7 +1927,7 @@ Return ONLY this JSON, no markdown, no explanation:
                         <button
                           type="button"
                           onClick={() => { setNewTripDatePickerOpen(false); setNewTripDatePickerContext(null); setNewTripSelectedStartDate(null); }}
-                          className="flex-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                          className="flex-1 px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                         >
                           {t('Close')}
                         </button>
@@ -1921,11 +1947,11 @@ Return ONLY this JSON, no markdown, no explanation:
             <button
               type="button"
               onClick={() => { setActiveTab('home'); setShowTripHome(false); }}
-              className="flex-shrink-0 rounded-lg bg-purple-100 px-3 py-1.5 text-sm font-medium text-purple-700 hover:bg-purple-200"
+              className="flex-shrink-0 rounded-lg bg-purple-100 dark:bg-[#2e2560] px-3 py-1.5 text-sm font-medium text-purple-700 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-[#3a2f78]"
             >
               ← {t('All Trips')}
             </button>
-            {currentTrip && <span className="truncate text-sm text-gray-500">{currentTrip.name}</span>}
+            {currentTrip && <span className="truncate text-sm text-gray-500 dark:text-[#97a6c9]">{currentTrip.name}</span>}
           </div>
         )}
         {activeTab === 'home' && !showTripHome && (
@@ -1943,7 +1969,7 @@ Return ONLY this JSON, no markdown, no explanation:
           />
         )}
         {activeTab === 'home' && showTripHome && (
-          <div className="bg-gray-50 pb-4">
+          <div className="bg-gray-50 dark:bg-[#0e1730] pb-4">
             <Homepage
               currentTrip={currentTrip}
               onUpdateTrip={(updatedTrip?: Trip) => {
@@ -1967,9 +1993,9 @@ Return ONLY this JSON, no markdown, no explanation:
       <AppFooter />
 
       {syncing && (
-        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-full bg-white px-3 py-2 shadow-lg border border-gray-200" role="status">
-          <RefreshCw className="w-4 h-4 text-purple-600 animate-spin" />
-          <span className="text-sm text-gray-700">{t('Syncing...')}</span>
+        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-full bg-white dark:bg-[#1a2748] px-3 py-2 shadow-lg border border-gray-200 dark:border-[#2f4069]" role="status">
+          <RefreshCw className="w-4 h-4 text-purple-600 dark:text-purple-300 animate-spin" />
+          <span className="text-sm text-gray-700 dark:text-[#d3dbf0]">{t('Syncing...')}</span>
         </div>
       )}
 
@@ -1979,11 +2005,11 @@ Return ONLY this JSON, no markdown, no explanation:
       {/* Excel Import Loading Overlay */}
       {importingExcel && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl shadow-xl px-8 py-6 flex flex-col items-center gap-4">
-            <div className="w-12 h-12 border-4 border-purple-200 border-t-purple-500 rounded-full animate-spin" />
+          <div className="bg-white dark:bg-[#1a2748] rounded-2xl shadow-xl px-8 py-6 flex flex-col items-center gap-4">
+            <div className="w-12 h-12 border-4 border-purple-200 dark:border-purple-400/35 border-t-purple-500 rounded-full animate-spin" />
             <div className="text-center">
-              <p className="font-semibold text-gray-900">Importing with AI...</p>
-              <p className="text-sm text-gray-500 mt-1">Analysing your Excel file</p>
+              <p className="font-semibold text-gray-900 dark:text-[#eef2ff]">Importing with AI...</p>
+              <p className="text-sm text-gray-500 dark:text-[#97a6c9] mt-1">Analysing your Excel file</p>
             </div>
           </div>
         </div>

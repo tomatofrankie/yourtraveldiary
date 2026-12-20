@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { Calendar, MapPin, CloudSun, ChevronDown, ChevronRight, Edit2, X, Plus, Trash2, Grid3x3, List, Users, Star, Code } from 'lucide-react';
+import { Calendar, MapPin, CloudSun, ChevronDown, ChevronRight, Edit2, X, Plus, Trash2, Grid3x3, List, Users, Star, Code, Map as MapIcon } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { Trip, ScheduleItem, WeatherData, DestinationSegment } from '../types';
 import { scheduleStorage, tripStorage, generateId } from '../utils/storage';
@@ -8,7 +8,9 @@ import { getWeatherForDate } from '../utils/weather';
 import { getCategoryColor } from '../utils/colors';
 import { useCalendarNavigation } from '../utils/calendarNavigation';
 import { CalendarPicker } from './CalendarPicker';
+import { TripMap } from './TripMap';
 import { useTranslation } from '../utils/i18n';
+import { resolveMapsLinkEdit, normalizeMapsLinkInput } from '../utils/mapsLink';
 
 interface HomepageProps {
   currentTrip: Trip | null;
@@ -17,11 +19,11 @@ interface HomepageProps {
 }
 
 const THEME_COLORS = [
-  { name: 'Purple', value: 'from-purple-400 to-purple-600', text: 'text-purple-100', border: 'border-purple-100', bg: 'bg-purple-50' },
-  { name: 'Blue', value: 'from-blue-400 to-blue-600', text: 'text-blue-100', border: 'border-blue-100', bg: 'bg-blue-50' },
-  { name: 'Green', value: 'from-emerald-400 to-emerald-600', text: 'text-emerald-100', border: 'border-emerald-100', bg: 'bg-emerald-50' },
-  { name: 'Pink', value: 'from-pink-400 to-pink-600', text: 'text-pink-100', border: 'border-pink-100', bg: 'bg-pink-50' },
-  { name: 'Orange', value: 'from-orange-400 to-orange-600', text: 'text-orange-100', border: 'border-orange-100', bg: 'bg-orange-50' },
+  { name: 'Purple', value: 'from-purple-400 to-purple-600', text: 'text-purple-100', border: 'border-purple-100 dark:border-purple-400/25', bg: 'bg-purple-50 dark:bg-[#241d4d]' },
+  { name: 'Blue', value: 'from-blue-400 to-blue-600', text: 'text-blue-100', border: 'border-blue-100', bg: 'bg-blue-50 dark:bg-blue-500/10' },
+  { name: 'Green', value: 'from-emerald-400 to-emerald-600', text: 'text-emerald-100', border: 'border-emerald-100', bg: 'bg-emerald-50 dark:bg-emerald-500/10' },
+  { name: 'Pink', value: 'from-pink-400 to-pink-600', text: 'text-pink-100', border: 'border-pink-100', bg: 'bg-pink-50 dark:bg-pink-500/10' },
+  { name: 'Orange', value: 'from-orange-400 to-orange-600', text: 'text-orange-100', border: 'border-orange-100', bg: 'bg-orange-50 dark:bg-orange-500/10' },
 ];
 
 export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepageProps) {
@@ -38,9 +40,9 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
   const [weatherData, setWeatherData] = useState<WeatherData[]>([]);
   const [loading, setLoading] = useState(false);
   const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
-  const [viewMode, setViewMode] = useState<'list' | 'calendar' | 'json'>(() => {
+  const [viewMode, setViewMode] = useState<'list' | 'calendar' | 'map' | 'json'>(() => {
     const saved = localStorage.getItem('viewMode');
-    return (saved === 'list' || saved === 'calendar' || saved === 'json') ? saved : 'list';
+    return (saved === 'list' || saved === 'calendar' || saved === 'map' || saved === 'json') ? saved : 'list';
   });
   const [jsonEditorData, setJsonEditorData] = useState<string>('');
   const [jsonEditorError, setJsonEditorError] = useState<string | null>(null);
@@ -88,15 +90,35 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
     const saved = localStorage.getItem('calendarCategoryFilter');
     return saved ? JSON.parse(saved) : ['transportation', 'hotel'];
   });
+  // Map view has its own category filter, defaulting to all categories so
+  // new users see every pin; it does not affect the Calendar filter above.
+  const [mapCategoryFilter, setMapCategoryFilter] = useState<string[]>(() => {
+    const saved = localStorage.getItem('mapCategoryFilter');
+    return saved ? JSON.parse(saved) : ['transportation', 'hotel', 'food', 'shopping', 'attraction', 'other'];
+  });
 
   // Save filter to localStorage when it changes
   useEffect(() => {
     localStorage.setItem('calendarCategoryFilter', JSON.stringify(calendarCategoryFilter));
   }, [calendarCategoryFilter]);
 
+  useEffect(() => {
+    localStorage.setItem('mapCategoryFilter', JSON.stringify(mapCategoryFilter));
+  }, [mapCategoryFilter]);
+
   // Save viewMode to localStorage when it changes
   useEffect(() => {
     localStorage.setItem('viewMode', viewMode);
+  }, [viewMode]);
+
+  // Keep the Map mounted once first visited: unmounting destroys the
+  // Google Map instance/markers and forces a multi-second reload (script
+  // check, tile paint, re-locating) on every return to Map view. It is
+  // CSS-hidden while another view is active; TripMap handles the
+  // resize/restore-centre dance when it becomes visible again.
+  const [mapVisited, setMapVisited] = useState(viewMode === 'map');
+  useEffect(() => {
+    if (viewMode === 'map') setMapVisited(true);
   }, [viewMode]);
 
   // Detect mobile for disabling drag on mobile
@@ -109,21 +131,23 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
   }, []);
 
   const CATEGORIES = [
-    { id: 'transportation', label: t('Transportation'), color: 'bg-orange-100 border-orange-300 text-orange-900' },
-    { id: 'hotel', label: t('Hotel'), color: 'bg-blue-100 border-blue-300 text-blue-900' },
-    { id: 'food', label: t('Food'), color: 'bg-green-100 border-green-300 text-green-900' },
-    { id: 'shopping', label: t('Shopping'), color: 'bg-pink-100 border-pink-300 text-pink-900' },
-    { id: 'attraction', label: t('Attraction'), color: 'bg-purple-100 border-purple-300 text-purple-900' },
-    { id: 'other', label: t('Other'), color: 'bg-gray-100 border-gray-300 text-gray-900' },
+    { id: 'transportation', label: t('Transportation'), color: 'bg-orange-100 dark:bg-orange-500/20 border-orange-300 dark:border-orange-400/60 text-orange-900 dark:text-orange-200' },
+    { id: 'hotel', label: t('Hotel'), color: 'bg-blue-100 dark:bg-blue-500/20 border-blue-300 dark:border-blue-400/60 text-blue-900 dark:text-blue-200' },
+    { id: 'food', label: t('Food'), color: 'bg-green-100 dark:bg-green-500/20 border-green-300 dark:border-green-400/60 text-green-900 dark:text-green-200' },
+    { id: 'shopping', label: t('Shopping'), color: 'bg-pink-100 dark:bg-pink-500/20 border-pink-300 dark:border-pink-400/60 text-pink-900 dark:text-pink-200' },
+    { id: 'attraction', label: t('Attraction'), color: 'bg-purple-100 dark:bg-[#2e2560] border-purple-300 dark:border-purple-400/50 text-purple-900 dark:text-purple-200' },
+    { id: 'other', label: t('Other'), color: 'bg-gray-100 dark:bg-[#22315a] border-gray-300 dark:border-[#3a4f7d] text-gray-900 dark:text-[#eef2ff]' },
   ];
 
   const toggleCategoryFilter = (categoryId: string) => {
-    setCalendarCategoryFilter(prev => 
-      prev.includes(categoryId) 
+    const setFilter = viewMode === 'map' ? setMapCategoryFilter : setCalendarCategoryFilter;
+    setFilter(prev =>
+      prev.includes(categoryId)
         ? prev.filter(c => c !== categoryId)
         : [...prev, categoryId]
     );
   };
+  const activeCategoryFilter = viewMode === 'map' ? mapCategoryFilter : calendarCategoryFilter;
   const [touchDragPosition, setTouchDragPosition] = useState<{ x: number; y: number } | null>(null);
   const [touchDraggedSchedule, setTouchDraggedSchedule] = useState<ScheduleItem | null>(null);
 
@@ -483,7 +507,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
     }
     if (scheduleFormData.googleMapsLink?.trim()) {
       try {
-        new URL(scheduleFormData.googleMapsLink.trim());
+        new URL(normalizeMapsLinkInput(scheduleFormData.googleMapsLink));
       } catch {
         setScheduleFormError(`${t('Google Maps Link (optional)')}: ${t('Please enter a valid URL')}`);
         return;
@@ -499,11 +523,11 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
       timeTo: scheduleFormData.timeTo || '',
       location: scheduleFormData.location!.trim(),
       category: scheduleFormData.category as ScheduleItem['category'],
-      googleMapsLink: scheduleFormData.googleMapsLink || '',
+      googleMapsLink: normalizeMapsLinkInput(scheduleFormData.googleMapsLink),
       notes: ''
     };
 
-    scheduleStorage.save(newSchedule);
+    scheduleStorage.save(newSchedule, { explicitLinkEdit: true });
     
     // Reload schedules
     const items = scheduleStorage.getAll(currentTrip.id);
@@ -554,7 +578,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
     }
     if (editScheduleData.googleMapsLink?.trim()) {
       try {
-        new URL(editScheduleData.googleMapsLink.trim());
+        new URL(normalizeMapsLinkInput(editScheduleData.googleMapsLink));
       } catch {
         setScheduleFormError(`${t('Google Maps Link (optional)')}: ${t('Please enter a valid URL')}`);
         return;
@@ -562,16 +586,19 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
     }
     setScheduleFormError(null);
 
+    const prevSchedule = schedules.find(s => s.id === editingScheduleId);
     const updatedSchedule: ScheduleItem = {
       ...editScheduleData,
       timeFrom: editScheduleData.timeFrom,
       timeTo: editScheduleData.timeTo || '',
       location: editScheduleData.location,
       category: editScheduleData.category as ScheduleItem['category'],
-      googleMapsLink: editScheduleData.googleMapsLink || '',
+      // Clearing a link records an opt-out so the Map does not re-add
+      // an auto link; a hand-pasted link clears the auto flag.
+      ...resolveMapsLinkEdit(prevSchedule, editScheduleData.googleMapsLink, editScheduleData.location || ''),
     } as ScheduleItem;
 
-    scheduleStorage.save(updatedSchedule);
+    scheduleStorage.save(updatedSchedule, { explicitLinkEdit: true });
     const items = scheduleStorage.getAll(currentTrip?.id || '');
     setSchedules(items);
     setEditingScheduleId(null);
@@ -763,7 +790,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
           tripId: updatedTrip.id,
         };
         console.log('Saving schedule:', scheduleWithTripId);
-        scheduleStorage.save(scheduleWithTripId);
+        scheduleStorage.save(scheduleWithTripId, { explicitLinkEdit: true });
       });
 
       // Refresh schedules
@@ -808,9 +835,9 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <MapPin className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-          <h2 className="text-xl font-semibold text-gray-700 mb-2">{t('No Trip Selected')}</h2>
-          <p className="text-gray-500">{t('Create a new trip to get started')}</p>
+          <MapPin className="w-16 h-16 mx-auto text-gray-400 dark:text-[#7e8fb8] mb-4" />
+          <h2 className="text-xl font-semibold text-gray-700 dark:text-[#d3dbf0] mb-2">{t('No Trip Selected')}</h2>
+          <p className="text-gray-500 dark:text-[#97a6c9]">{t('Create a new trip to get started')}</p>
         </div>
       </div>
     );
@@ -826,6 +853,28 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
   const bannerStyle = isHexColor 
     ? { background: `linear-gradient(to right, ${currentTrip.themeColor}, ${currentTrip.themeColor}DD)` } 
     : {};
+
+  // Shared by Calendar and Map views
+  const categoryFilterBar = (
+    <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] p-3">
+      <div className="text-xs font-medium text-gray-600 dark:text-[#b4c0de] mb-2">{t('Show categories')}:</div>
+      <div className="flex flex-wrap gap-2">
+        {CATEGORIES.map(cat => (
+          <button
+            key={cat.id}
+            onClick={() => toggleCategoryFilter(cat.id)}
+            className={`px-2 py-1 rounded-md text-xs font-medium border transition-colors ${
+              activeCategoryFilter.includes(cat.id)
+                ? cat.color + ' border-2'
+                : 'bg-gray-50 dark:bg-[#0e1730] border border-gray-200 dark:border-[#2f4069] text-gray-400 dark:text-[#7e8fb8]'
+            }`}
+          >
+            {activeCategoryFilter.includes(cat.id) ? '✓ ' : ''}{cat.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-6 max-w-full overflow-x-hidden">
@@ -920,6 +969,17 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
               <span className="hidden sm:inline">{t('Calendar')}</span>
             </button>
             <button
+              onClick={() => setViewMode('map')}
+              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                viewMode === 'map' 
+                  ? 'bg-white/30 text-white' 
+                  : 'bg-white/10 text-white/70 hover:bg-white/20'
+              }`}
+            >
+              <MapIcon className="w-4 h-4" />
+              <span className="hidden sm:inline">{t('Map')}</span>
+            </button>
+            <button
               onClick={() => { setViewMode('json'); openJsonEditor(); }}
               className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
                 viewMode === 'json' 
@@ -948,11 +1008,11 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
           const destinationName = segment?.name || currentTrip.destination;
           
           return (
-            <div key={date} className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+            <div key={date} className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] overflow-hidden">
               {/* Day Header */}
               <button 
                 onClick={() => setExpandedDates(prev => ({ ...prev, [date]: !prev[date] }))}
-                className="w-full text-left bg-purple-50 hover:bg-purple-100 px-3 sm:px-4 py-3 border-b border-purple-100 transition-colors"
+                className="w-full text-left bg-purple-50 dark:bg-[#241d4d] hover:bg-purple-100 dark:hover:bg-[#2e2560] px-3 sm:px-4 py-3 border-b border-purple-100 dark:border-purple-400/25 transition-colors"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -960,26 +1020,26 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                       {isExpanded ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-semibold text-gray-900 text-sm sm:text-base">
+                      <h3 className="font-semibold text-gray-900 dark:text-[#eef2ff] text-sm sm:text-base">
                         Day {index + 1} - {format(parseISO(date), 'EEE, MMM dd')}
                       </h3>
-                      <span className="inline-block px-2 py-1 text-xs font-medium bg-purple-100 text-purple-700 rounded-full border border-purple-200">
+                      <span className="inline-block px-2 py-1 text-xs font-medium bg-purple-100 dark:bg-[#2e2560] text-purple-700 dark:text-purple-300 rounded-full border border-purple-200 dark:border-purple-400/35">
                         {destinationName}
                       </span>
                     </div>
                   </div>
                   {weather && (
                     <div className="flex items-center gap-2 sm:gap-3 text-sm ml-7 sm:ml-0">
-                      <div className="flex items-center gap-1 sm:gap-2 bg-white px-2 sm:px-3 py-1 rounded-full shadow-sm">
+                      <div className="flex items-center gap-1 sm:gap-2 bg-white dark:bg-[#1a2748] px-2 sm:px-3 py-1 rounded-full shadow-sm">
                         <span className="text-xl sm:text-2xl">{weather.icon}</span>
                         <span className="font-medium text-xs sm:text-sm">High: {weather.tempMax}° / Low: {weather.tempMin}°</span>
-                        <span className="text-gray-600 hidden sm:inline text-xs sm:text-sm">{weather.condition}</span>
+                        <span className="text-gray-600 dark:text-[#b4c0de] hidden sm:inline text-xs sm:text-sm">{weather.condition}</span>
                       </div>
                     </div>
                   )}
                 </div>
                 {weather && (
-                  <div className="mt-2 ml-7 flex items-center gap-2 text-xs sm:text-sm text-gray-600">
+                  <div className="mt-2 ml-7 flex items-center gap-2 text-xs sm:text-sm text-gray-600 dark:text-[#b4c0de]">
                     <CloudSun className="w-4 h-4 flex-shrink-0" />
                     <span className="break-words">{weather.suggestion}</span>
                   </div>
@@ -990,38 +1050,38 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
               {isExpanded && (
                 <div className="p-3 sm:p-4">
                   {loading && !weather && (
-                    <div className="text-center py-2 text-gray-500">
+                    <div className="text-center py-2 text-gray-500 dark:text-[#97a6c9]">
                       {t('Loading weather...')}
                     </div>
                   )}
                   {daySchedules.length === 0 ? (
-                    <p className="text-gray-400 text-sm italic">{t('No activities planned for this day')}</p>
+                    <p className="text-gray-400 dark:text-[#7e8fb8] text-sm italic">{t('No activities planned for this day')}</p>
                   ) : (
                     <div className="space-y-3">
                       {daySchedules.map(schedule => (
-                        <div key={schedule.id} className="flex gap-2 sm:gap-3 pb-3 border-b last:border-b-0 border-gray-100">
-                          <div className="flex-shrink-0 w-16 sm:w-20 text-xs sm:text-sm font-medium text-gray-600">
+                        <div key={schedule.id} className="flex gap-2 sm:gap-3 pb-3 border-b last:border-b-0 border-gray-100 dark:border-[#26355c]">
+                          <div className="flex-shrink-0 w-16 sm:w-20 text-xs sm:text-sm font-medium text-gray-600 dark:text-[#b4c0de]">
                             {schedule.timeFrom}
-                            {schedule.timeTo && <span className="block text-gray-400 text-xs">→ {schedule.timeTo}</span>}
+                            {schedule.timeTo && <span className="block text-gray-400 dark:text-[#7e8fb8] text-xs">→ {schedule.timeTo}</span>}
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <h4 className="font-medium text-gray-900 truncate">{schedule.location}</h4>
+                                <h4 className="font-medium text-gray-900 dark:text-[#eef2ff] truncate">{schedule.location}</h4>
                                 <span className={`inline-block mt-1 px-2 py-0.5 text-xs rounded-full border ${getCategoryColor(schedule.category)}`}>
                                   {schedule.category.charAt(0).toUpperCase() + schedule.category.slice(1)}
                                 </span>
                               </div>
                             </div>
                             {schedule.notes && (
-                              <p className="text-xs sm:text-sm text-gray-600 mt-1 break-words">{schedule.notes}</p>
+                              <p className="text-xs sm:text-sm text-gray-600 dark:text-[#b4c0de] mt-1 break-words">{schedule.notes}</p>
                             )}
                             {schedule.googleMapsLink && (
                               <a
                                 href={schedule.googleMapsLink}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-xs text-purple-600 hover:underline mt-1 inline-block"
+                                className="text-xs text-purple-600 dark:text-purple-300 hover:underline mt-1 inline-block"
                               >
                                 View on Maps →
                               </a>
@@ -1042,31 +1102,13 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
       {/* Calendar View */}
       {viewMode === 'calendar' && (
         <div className="space-y-4 overflow-visible">
-          {/* Category Filter */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-3">
-            <div className="text-xs font-medium text-gray-600 mb-2">{t('Show categories')}:</div>
-            <div className="flex flex-wrap gap-2">
-              {CATEGORIES.map(cat => (
-                <button
-                  key={cat.id}
-                  onClick={() => toggleCategoryFilter(cat.id)}
-                  className={`px-2 py-1 rounded-md text-xs font-medium border transition-colors ${
-                    calendarCategoryFilter.includes(cat.id)
-                      ? cat.color + ' border-2'
-                      : 'bg-gray-50 border border-gray-200 text-gray-400'
-                  }`}
-                >
-                  {calendarCategoryFilter.includes(cat.id) ? '✓ ' : ''}{cat.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          {categoryFilterBar}
           {getWeeksInRange(currentTrip.startDate, currentTrip.endDate).map((week, weekIndex) => (
-            <div key={weekIndex} className="bg-white rounded-lg shadow-sm border border-gray-200">
+            <div key={weekIndex} className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069]">
               <div className="grid grid-cols-1 md:grid-cols-7 gap-0">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((dayName) => (
-                  <div key={dayName} className="border-b border-gray-200 hidden md:block">
-                    <div className="bg-purple-50 border-b border-purple-100 p-1 text-center text-xs font-semibold text-gray-700">
+                  <div key={dayName} className="border-b border-gray-200 dark:border-[#2f4069] hidden md:block">
+                    <div className="bg-purple-50 dark:bg-[#241d4d] border-b border-purple-100 dark:border-purple-400/25 p-1 text-center text-xs font-semibold text-gray-700 dark:text-[#d3dbf0]">
                       {dayName}
                     </div>
                   </div>
@@ -1081,7 +1123,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                     return (
                       <div
                         key={`empty-${dayIndex}`}
-                        className="hidden md:block border-r border-gray-200 last:border-r-0 border-b md:border-b-0 bg-gray-50 min-h-32 md:min-h-40 p-2 md:p-1"
+                        className="hidden md:block border-r border-gray-200 dark:border-[#2f4069] last:border-r-0 border-b md:border-b-0 bg-gray-50 dark:bg-[#0e1730] min-h-32 md:min-h-40 p-2 md:p-1"
                       />
                     );
                   }
@@ -1107,11 +1149,11 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                           setDragOverDate(null);
                         }
                       }}
-                      className={`border-r border-gray-200 last:border-r-0 border-b md:border-b-0 min-h-32 md:min-h-40 p-2 md:p-1 text-xs relative group overflow-visible ${
-                        isToday ? 'bg-purple-50' : dayIndex % 2 === 0 ? 'bg-white' : 'bg-gray-50'
-                      } ${dragOverDate === date && draggedScheduleId ? 'bg-purple-100 ring-2 ring-purple-400' : ''}`}
+                      className={`border-r border-gray-200 dark:border-[#2f4069] last:border-r-0 border-b md:border-b-0 min-h-32 md:min-h-40 p-2 md:p-1 text-xs relative group overflow-visible ${
+                        isToday ? 'bg-purple-50 dark:bg-[#241d4d]' : dayIndex % 2 === 0 ? 'bg-white dark:bg-[#1a2748]' : 'bg-gray-50 dark:bg-[#0e1730]'
+                      } ${dragOverDate === date && draggedScheduleId ? 'bg-purple-100 dark:bg-[#2e2560] ring-2 ring-purple-400' : ''}`}
                     >
-                      <div className={`font-semibold mb-1 text-sm md:text-xs ${isToday ? 'text-purple-700' : 'text-gray-900'}`}>
+                      <div className={`font-semibold mb-1 text-sm md:text-xs ${isToday ? 'text-purple-700 dark:text-purple-300' : 'text-gray-900 dark:text-[#eef2ff]'}`}>
                         <div className="md:hidden">
                           {format(parseISO(date), 'EEE dd')}
                         </div>
@@ -1120,7 +1162,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                         </div>
                       </div>
                       
-                      <div className="text-xs text-purple-600 font-medium mb-1">
+                      <div className="text-xs text-purple-600 dark:text-purple-300 font-medium mb-1">
                         {destination}
                       </div>
                       
@@ -1172,45 +1214,45 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                             onMouseLeave={() => setHoveredScheduleId(null)}
                             className={`rounded px-1.5 py-1 border relative group select-none ${
                               item.category === 'hotel' 
-                                ? 'bg-blue-100 border-blue-300' 
+                                ? 'bg-blue-100 dark:bg-blue-500/20 border-blue-300' 
                                 : item.category === 'transportation'
-                                  ? 'bg-orange-100 border-orange-300'
+                                  ? 'bg-orange-100 dark:bg-orange-500/20 border-orange-300 dark:border-orange-400/50'
                                   : item.category === 'food'
-                                    ? 'bg-green-100 border-green-300'
+                                    ? 'bg-green-100 dark:bg-green-500/20 border-green-300 dark:border-green-400/50'
                                     : item.category === 'shopping'
-                                      ? 'bg-pink-100 border-pink-300'
+                                      ? 'bg-pink-100 dark:bg-pink-500/20 border-pink-300 dark:border-pink-400/50'
                                       : item.category === 'attraction'
-                                        ? 'bg-purple-100 border-purple-300'
-                                        : 'bg-gray-100 border-gray-300'
+                                        ? 'bg-purple-100 dark:bg-[#2e2560] border-purple-300 dark:border-purple-400/50'
+                                        : 'bg-gray-100 dark:bg-[#22315a] border-gray-300 dark:border-[#3a4f7d]'
                             } ${draggedScheduleId === item.id || touchDraggedScheduleId === item.id ? 'opacity-50' : ''}`}
                           >
                             <div className={`font-medium text-xs md:truncate pr-4 ${
                               item.category === 'hotel' 
-                                ? 'text-blue-900' 
+                                ? 'text-blue-900 dark:text-blue-200' 
                                 : item.category === 'transportation'
-                                  ? 'text-orange-900'
+                                  ? 'text-orange-900 dark:text-orange-200'
                                   : item.category === 'food'
-                                    ? 'text-green-900'
+                                    ? 'text-green-900 dark:text-green-200'
                                     : item.category === 'shopping'
-                                      ? 'text-pink-900'
+                                      ? 'text-pink-900 dark:text-pink-200'
                                       : item.category === 'attraction'
-                                        ? 'text-purple-900'
-                                        : 'text-gray-900'
+                                        ? 'text-purple-900 dark:text-purple-200'
+                                        : 'text-gray-900 dark:text-[#eef2ff]'
                             }`}>
                               {item.location}
                             </div>
                             <div className={`text-xs ${
                               item.category === 'hotel' 
-                                ? 'text-blue-700' 
+                                ? 'text-blue-700 dark:text-blue-300' 
                                 : item.category === 'transportation'
-                                  ? 'text-orange-700'
+                                  ? 'text-orange-700 dark:text-orange-300'
                                   : item.category === 'food'
-                                    ? 'text-green-700'
+                                    ? 'text-green-700 dark:text-green-300'
                                     : item.category === 'shopping'
-                                      ? 'text-pink-700'
+                                      ? 'text-pink-700 dark:text-pink-300'
                                       : item.category === 'attraction'
-                                        ? 'text-purple-700'
-                                        : 'text-gray-700'
+                                        ? 'text-purple-700 dark:text-purple-300'
+                                        : 'text-gray-700 dark:text-[#d3dbf0]'
                             }`}>
                               {getTimeWithAMPM(item.timeFrom)}
                             </div>
@@ -1220,14 +1262,14 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                               <div className="absolute top-0 right-0 flex gap-1">
                                 <button
                                   onClick={() => openEditScheduleModal(item)}
-                                  className="text-blue-500 hover:text-blue-700 transition-colors p-0.5"
+                                  className="text-blue-500 dark:text-blue-300 hover:text-blue-700 dark:hover:text-blue-300 transition-colors p-0.5"
                                   title="Edit schedule"
                                 >
                                   <Edit2 className="w-3 h-3" />
                                 </button>
                                 <button
                                   onClick={() => handleDeleteSchedule(item.id)}
-                                  className="text-red-500 hover:text-red-700 transition-colors p-0.5"
+                                  className="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 transition-colors p-0.5"
                                   title="Delete schedule"
                                 >
                                   <Trash2 className="w-3 h-3" />
@@ -1246,14 +1288,22 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
         </div>
       )}
 
+      {/* Map View — kept mounted (hidden) after first visit for instant return */}
+      {mapVisited && (
+        <div className={viewMode === 'map' ? 'space-y-4' : 'hidden'}>
+          {viewMode === 'map' && categoryFilterBar}
+          <TripMap currentTrip={currentTrip} categoryFilter={mapCategoryFilter} active={viewMode === 'map'} />
+        </div>
+      )}
+
       {/* JSON Editor View */}
       {viewMode === 'json' && isJsonEditingOpen && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-          <div className="flex items-center justify-between p-4 border-b border-gray-200">
+        <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-sm border border-gray-200 dark:border-[#2f4069] overflow-hidden">
+          <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-[#2f4069]">
             <h3 className="text-lg font-semibold">{t('Edit Trip Data (JSON)')}</h3>
             <button 
               onClick={handleCancelJson} 
-              className="text-gray-400 hover:text-gray-600"
+              className="text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de]"
             >
               <X className="w-5 h-5" />
             </button>
@@ -1261,20 +1311,20 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
           
           <div className="p-4 space-y-4">
             <div className="space-y-2">
-              <label className="block text-sm font-medium text-gray-700">Trip & Schedules JSON</label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0]">Trip & Schedules JSON</label>
               <textarea
                 value={jsonEditorData}
                 onChange={(e) => handleJsonChange(e.target.value)}
-                className="w-full h-96 px-3 py-2 border border-gray-300 rounded-lg font-mono text-xs focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                className="w-full h-96 px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg font-mono text-xs focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                 placeholder="{}"
               />
               {jsonEditorError && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                <div className="p-3 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-400/40 rounded-lg text-sm text-red-700 dark:text-red-300">
                   <p className="font-medium mb-1">Error:</p>
                   <p className="font-mono text-xs">{jsonEditorError}</p>
                 </div>
               )}
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-gray-500 dark:text-[#97a6c9]">
                 {t('Edit the JSON directly to modify trip and schedule data. The JSON must contain "trip" and "schedules" keys.')}
               </p>
             </div>
@@ -1291,7 +1341,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                 disabled={!!jsonEditorError}
                 className={`flex-1 px-4 py-2 rounded-lg font-medium transition-colors ${
                   jsonEditorError
-                    ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                    ? 'bg-gray-300 dark:bg-[#35497c] text-gray-500 dark:text-[#97a6c9] cursor-not-allowed'
                     : 'bg-purple-400 text-white hover:bg-purple-500'
                 }`}
               >
@@ -1300,7 +1350,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
               <button
                 type="button"
                 onClick={handleCancelJson}
-                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                className="px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
               >
                 {t('Cancel')}
               </button>
@@ -1310,47 +1360,47 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
       )}
 
       {dates.length === 0 && (
-        <div className="text-center py-12 text-gray-500">
-          <Calendar className="w-12 h-12 mx-auto mb-3 text-gray-400" />
+        <div className="text-center py-12 text-gray-500 dark:text-[#97a6c9]">
+          <Calendar className="w-12 h-12 mx-auto mb-3 text-gray-400 dark:text-[#7e8fb8]" />
           <p>{t('No dates configured for this trip')}</p>
         </div>
       )}
 
       {/* Edit Trip Modal */}
       {isEditing && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setIsEditing(false); if (currentTrip) setEditForm(currentTrip); }}>
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => { setIsEditing(false); if (currentTrip) setEditForm(currentTrip); }}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-[#2f4069]">
               <h3 className="text-lg font-semibold">{t('Edit Trip')}</h3>
-              <button onClick={() => setIsEditing(false)} className="text-gray-400 hover:text-gray-600">
+              <button onClick={() => setIsEditing(false)} className="text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             
             <div className="p-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Trip Name')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Trip Name')}</label>
                 <input
                   type="text"
                   required
                   value={editForm.name || ''}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">{t('Destinations')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-2">{t('Destinations')}</label>
                 <div className="space-y-4 mb-4">
                   {(editForm.destinations || []).map((segment, index) => (
-                    <div key={segment.id} className="bg-gray-50 p-3 rounded-lg border border-gray-200">
+                    <div key={segment.id} className="bg-gray-50 dark:bg-[#0e1730] p-3 rounded-lg border border-gray-200 dark:border-[#2f4069]">
                       <div className="flex justify-between items-center mb-2">
-                        <h4 className="text-sm font-medium text-gray-700">{t('Segment')} {index + 1}</h4>
+                        <h4 className="text-sm font-medium text-gray-700 dark:text-[#d3dbf0]">{t('Segment')} {index + 1}</h4>
                         {(editForm.destinations || []).length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeDestinationSegment(index)}
-                            className="text-red-500 hover:text-red-700 p-1"
+                            className="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 p-1"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1358,33 +1408,33 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                       </div>
                       <div className="space-y-2">
                         <div>
-                          <label className="block text-xs font-medium text-gray-600 mb-1">{t('Destination Name')}</label>
+                          <label className="block text-xs font-medium text-gray-600 dark:text-[#b4c0de] mb-1">{t('Destination Name')}</label>
                           <input
                             type="text"
                             required
                             value={segment.name}
                             onChange={(e) => updateDestinationSegment(index, 'name', e.target.value)}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm"
                             placeholder="e.g., Tokyo, Japan"
                           />
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="block text-xs font-medium text-gray-600 mb-1">{t('Start Date')}</label>
+                            <label className="block text-xs font-medium text-gray-600 dark:text-[#b4c0de] mb-1">{t('Start Date')}</label>
                             <button
                               type="button"
                               onClick={() => openDatePicker('segment', index, 'start')}
-                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm text-left bg-white hover:bg-gray-50 transition-colors text-gray-900"
+                              className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm text-left bg-white dark:bg-[#1a2748] hover:bg-gray-50 dark:hover:bg-[#0e1730] transition-colors text-gray-900 dark:text-[#eef2ff]"
                             >
                               {segment.startDate ? format(parseISO(segment.startDate), 'MMM dd, yyyy') : 'Select date'}
                             </button>
                           </div>
                           <div>
-                            <label className="block text-xs font-medium text-gray-600 mb-1">{t('End Date')}</label>
+                            <label className="block text-xs font-medium text-gray-600 dark:text-[#b4c0de] mb-1">{t('End Date')}</label>
                             <button
                               type="button"
                               onClick={() => openDatePicker('segment', index, 'end')}
-                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm text-left bg-white hover:bg-gray-50 transition-colors text-gray-900"
+                              className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm text-left bg-white dark:bg-[#1a2748] hover:bg-gray-50 dark:hover:bg-[#0e1730] transition-colors text-gray-900 dark:text-[#eef2ff]"
                             >
                               {segment.endDate ? format(parseISO(segment.endDate), 'MMM dd, yyyy') : 'Select date'}
                             </button>
@@ -1396,35 +1446,35 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                   <button
                     type="button"
                     onClick={addDestinationSegment}
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2 border border-dashed border-gray-300 rounded-lg hover:bg-gray-50 text-gray-600 hover:text-gray-900"
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 border border-dashed border-gray-300 dark:border-[#3a4f7d] rounded-lg hover:bg-gray-50 dark:hover:bg-[#0e1730] text-gray-600 dark:text-[#b4c0de] hover:text-gray-900 dark:hover:text-[#eef2ff]"
                   >
                     <Plus className="w-4 h-4" />
                     <span className="text-sm font-medium">{t('Add Destination Segment')}</span>
                   </button>
                 </div>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-gray-500 dark:text-[#97a6c9] mt-1">
                   {t('Add multiple destinations for different parts of your trip. Weather will be fetched for each segment.')}
                 </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('Start Date')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Start Date')}</label>
                   <button
                     type="button"
                     onClick={() => openDatePicker('trip', 0, 'start')}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-left bg-white hover:bg-gray-50 transition-colors text-gray-900"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-left bg-white dark:bg-[#1a2748] hover:bg-gray-50 dark:hover:bg-[#0e1730] transition-colors text-gray-900 dark:text-[#eef2ff]"
                   >
                     {editForm.startDate ? format(parseISO(editForm.startDate), 'MMM dd, yyyy') : 'Select date'}
                   </button>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('End Date')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('End Date')}</label>
                   <button
                     type="button"
                     onClick={() => openDatePicker('trip', 0, 'end')}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-left bg-white hover:bg-gray-50 transition-colors text-gray-900"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-left bg-white dark:bg-[#1a2748] hover:bg-gray-50 dark:hover:bg-[#0e1730] transition-colors text-gray-900 dark:text-[#eef2ff]"
                   >
                     {editForm.endDate ? format(parseISO(editForm.endDate), 'MMM dd, yyyy') : 'Select date'}
                   </button>
@@ -1432,27 +1482,27 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">{t('Banner Color')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-2">{t('Banner Color')}</label>
                 <div className="flex items-center gap-4">
                   <div className="relative">
                     <input
                       type="color"
                       value={editForm.themeColor?.startsWith('#') ? editForm.themeColor : '#a855f7'}
                       onChange={(e) => setEditForm({ ...editForm, themeColor: e.target.value })}
-                      className="w-12 h-12 rounded-lg cursor-pointer border-2 border-gray-200 p-1"
+                      className="w-12 h-12 rounded-lg cursor-pointer border-2 border-gray-200 dark:border-[#2f4069] p-1"
                     />
                   </div>
-                  <div className="text-sm text-gray-500">
+                  <div className="text-sm text-gray-500 dark:text-[#97a6c9]">
                     {t('Click to choose a custom color for your trip banner')}
                   </div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">{t('Cover Photo URL')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-2">{t('Cover Photo URL')}</label>
                 <div className="space-y-2">
                   {editForm.coverPhoto && (
-                    <div className="relative w-full h-32 rounded-lg overflow-hidden border border-gray-200">
+                    <div className="relative w-full h-32 rounded-lg overflow-hidden border border-gray-200 dark:border-[#2f4069]">
                       <img src={editForm.coverPhoto} alt="Cover" className="w-full h-full object-cover" onError={(e) => (e.currentTarget.style.display = 'none')} />
                     </div>
                   )}
@@ -1460,17 +1510,17 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                     type="url"
                     value={editForm.coverPhoto || ''}
                     onChange={(e) => setEditForm({ ...editForm, coverPhoto: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-sm"
                     placeholder="https://example.com/photo.jpg"
                   />
-                  <p className="text-xs text-gray-400">{t('This photo will appear on the trip card in the landing page.')}</p>
+                  <p className="text-xs text-gray-400 dark:text-[#7e8fb8]">{t('This photo will appear on the trip card in the landing page.')}</p>
                 </div>
               </div>
 
               {/* Date Range Picker Modal */}
               {datePickerOpen && datePickerContext && (
-                <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setDatePickerOpen(false); setDatePickerContext(null); setSelectedStartDate(null); setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}>
-                  <div className="bg-white rounded-lg shadow-xl p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
+                <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => { setDatePickerOpen(false); setDatePickerContext(null); setSelectedStartDate(null); setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}>
+                  <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
                     <CalendarPicker
                       calendarMonth={calendarMonth}
                       selectedDate={selectedStartDate || undefined}
@@ -1487,14 +1537,14 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                       calendarNavigationProps={calendarNavigationProps}
                       header={
                         <div className="mb-4">
-                          <h3 className="text-lg font-semibold text-gray-900">
+                          <h3 className="text-lg font-semibold text-gray-900 dark:text-[#eef2ff]">
                             {datePickerContext.field === 'end'
                               ? t('Select End Date')
                               : (selectedStartDate === null ? t('Select Start Date') : t('Select End Date'))
                             }
                           </h3>
                           {selectedStartDate && (
-                            <p className="text-sm text-gray-600 mt-2">
+                            <p className="text-sm text-gray-600 dark:text-[#b4c0de] mt-2">
                               Start: {format(parseISO(selectedStartDate), 'MMM dd, yyyy')}
                             </p>
                           )}
@@ -1505,7 +1555,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                           <button
                             type="button"
                             onClick={() => { setDatePickerOpen(false); setDatePickerContext(null); setSelectedStartDate(null); setCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}
-                            className="flex-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                            className="flex-1 px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                           >
                             {t('Close')}
                           </button>
@@ -1528,7 +1578,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                 </button>
                 <button
                   onClick={() => setIsEditing(false)}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                  className="px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                 >
                   {t('Cancel')}
                 </button>
@@ -1540,15 +1590,15 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
 
       {/* Add Schedule Modal */}
       {addScheduleModal.open && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setAddScheduleModal({ open: false, date: '', category: null }); setScheduleFormData({ date: '', timeFrom: '', timeTo: '', location: '', category: 'hotel', googleMapsLink: '' }); setAddMenuOpen(null); }}>
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => { setAddScheduleModal({ open: false, date: '', category: null }); setScheduleFormData({ date: '', timeFrom: '', timeTo: '', location: '', category: 'hotel', googleMapsLink: '' }); setAddMenuOpen(null); }}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-[#2f4069]">
               <h3 className="text-lg font-semibold">
                 {t('Add')} {addScheduleModal.category ? CATEGORIES.find(c => c.id === addScheduleModal.category)?.label || addScheduleModal.category : ''}
               </h3>
               <button 
                 onClick={() => setAddScheduleModal({ open: false, date: '', category: null })} 
-                className="text-gray-400 hover:text-gray-600"
+                className="text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1556,59 +1606,59 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
             
             <form onSubmit={handleAddSchedule} noValidate className="p-4 space-y-4">
               {scheduleFormError && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                <div role="alert" className="rounded-lg border border-red-200 dark:border-red-400/40 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
                   {scheduleFormError}
                 </div>
               )}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Date')}</label>
-                <div className="px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600">
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Date')}</label>
+                <div className="px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg bg-gray-50 dark:bg-[#0e1730] text-gray-600 dark:text-[#b4c0de]">
                   {format(parseISO(scheduleFormData.date || ''), 'EEEE, MMMM dd, yyyy')}
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Location')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Location')}</label>
                 <input
                   type="text"
                   required
                   value={scheduleFormData.location || ''}
                   onChange={(e) => setScheduleFormData({ ...scheduleFormData, location: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder="e.g., Hilton Hotel, Tokyo Station"
                 />
               </div>
 
               <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3">
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('Start Time')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Start Time')}</label>
                   <input
                     type="time"
                     required
                     value={scheduleFormData.timeFrom || ''}
                     onChange={(e) => setScheduleFormData({ ...scheduleFormData, timeFrom: e.target.value })}
-                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-800 placeholder:text-gray-300"
+                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-800 dark:text-[#e6ebfb] placeholder:text-gray-300 dark:placeholder:text-[#64769f]"
                   />
                 </div>
 
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('End Time (optional)')}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('End Time (optional)')}</label>
                   <input
                     type="time"
                     value={scheduleFormData.timeTo || ''}
                     onChange={(e) => setScheduleFormData({ ...scheduleFormData, timeTo: e.target.value })}
-                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 placeholder:text-gray-300"
+                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 dark:text-[#b4c0de] placeholder:text-gray-300 dark:placeholder:text-[#64769f]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('Google Maps Link (optional)')}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">{t('Google Maps Link (optional)')}</label>
                 <input
                   type="url"
                   value={scheduleFormData.googleMapsLink || ''}
                   onChange={(e) => setScheduleFormData({ ...scheduleFormData, googleMapsLink: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder="https://maps.google.com/..."
                 />
               </div>
@@ -1623,7 +1673,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                 <button
                   type="button"
                   onClick={() => setAddScheduleModal({ open: false, date: '', category: null })}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                  className="px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                 >
                   {t('Cancel')}
                 </button>
@@ -1635,15 +1685,15 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
 
       {/* Edit Schedule Modal */}
       {editingScheduleId && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setEditingScheduleId(null); setEditScheduleData({}); }}>
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => { setEditingScheduleId(null); setEditScheduleData({}); }}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-[#2f4069]">
               <h3 className="text-lg font-semibold">
                 {t('Edit Trip')} — {CATEGORIES.find(c => c.id === editScheduleData.category)?.label || editScheduleData.category || ''}
               </h3>
               <button 
                 onClick={() => setEditingScheduleId(null)} 
-                className="text-gray-400 hover:text-gray-600"
+                className="text-gray-400 dark:text-[#7e8fb8] hover:text-gray-600 dark:hover:text-[#b4c0de]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1651,63 +1701,63 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
             
             <form onSubmit={handleSaveEditSchedule} noValidate className="p-4 space-y-4">
               {scheduleFormError && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                <div role="alert" className="rounded-lg border border-red-200 dark:border-red-400/40 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
                   {scheduleFormError}
                 </div>
               )}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">Date</label>
                 <button
                   type="button"
                   onClick={openScheduleDatePicker}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-left bg-white hover:bg-gray-50 transition-colors text-gray-900"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-left bg-white dark:bg-[#1a2748] hover:bg-gray-50 dark:hover:bg-[#0e1730] transition-colors text-gray-900 dark:text-[#eef2ff]"
                 >
                   {editScheduleData.date ? format(parseISO(editScheduleData.date), 'EEEE, MMMM dd, yyyy') : 'Select date'}
                 </button>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Location</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">Location</label>
                 <input
                   type="text"
                   required
                   value={editScheduleData.location || ''}
                   onChange={(e) => setEditScheduleData({ ...editScheduleData, location: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder="e.g., Hilton Hotel, Tokyo Station"
                 />
               </div>
 
               <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3">
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Start Time</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">Start Time</label>
                   <input
                     type="time"
                     required
                     value={editScheduleData.timeFrom || ''}
                     onChange={(e) => setEditScheduleData({ ...editScheduleData, timeFrom: e.target.value })}
-                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 placeholder:text-gray-300"
+                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 dark:text-[#b4c0de] placeholder:text-gray-300 dark:placeholder:text-[#64769f]"
                   />
                 </div>
 
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">End Time (optional)</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">End Time (optional)</label>
                   <input
                     type="time"
                     value={editScheduleData.timeTo || ''}
                     onChange={(e) => setEditScheduleData({ ...editScheduleData, timeTo: e.target.value })}
-                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 placeholder:text-gray-300"
+                    className="w-full min-w-0 max-w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent text-gray-600 dark:text-[#b4c0de] placeholder:text-gray-300 dark:placeholder:text-[#64769f]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Google Maps Link (optional)</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-[#d3dbf0] mb-1">Google Maps Link (optional)</label>
                 <input
                   type="url"
                   value={editScheduleData.googleMapsLink || ''}
                   onChange={(e) => setEditScheduleData({ ...editScheduleData, googleMapsLink: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#3a4f7d] rounded-lg focus:ring-2 focus:ring-purple-400 focus:border-transparent"
                   placeholder="https://maps.google.com/..."
                 />
               </div>
@@ -1722,7 +1772,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                 <button
                   type="button"
                   onClick={() => setEditingScheduleId(null)}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                  className="px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                 >
                   Cancel
                 </button>
@@ -1734,8 +1784,8 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
 
       {/* Schedule Date Picker Modal */}
       {scheduleeDatePickerOpen && (
-        <div className="fixed inset-0 bg-gray-400/30 flex items-center justify-center z-50 p-4" onClick={() => { setScheduleDatePickerOpen(false); setScheduleCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}>
-          <div className="bg-white rounded-lg shadow-xl p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-gray-400/30 dark:bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => { setScheduleDatePickerOpen(false); setScheduleCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}>
+          <div className="bg-white dark:bg-[#1a2748] rounded-lg shadow-xl p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
             <CalendarPicker
               calendarMonth={scheduleCalendarMonth}
               selectedDate={editScheduleData.date || undefined}
@@ -1750,13 +1800,13 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
               onNextMonth={goToNextScheduleMonth}
               onSelectDate={handleScheduleDateSelect}
               calendarNavigationProps={scheduleCalendarNavigationProps}
-              header={<div className="mb-4"><h3 className="text-lg font-semibold text-gray-900">{t('Select Date')}</h3></div>}
+              header={<div className="mb-4"><h3 className="text-lg font-semibold text-gray-900 dark:text-[#eef2ff]">{t('Select Date')}</h3></div>}
               footer={
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => { setScheduleDatePickerOpen(false); setScheduleCalendarMonth({ year: new Date().getFullYear(), month: new Date().getMonth() }); }}
-                    className="flex-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                    className="flex-1 px-4 py-2 bg-gray-200 dark:bg-[#2a3a66] text-gray-700 dark:text-[#d3dbf0] rounded-lg hover:bg-gray-300 dark:hover:bg-[#35497c] transition-colors"
                   >
                     {t('Close')}
                   </button>
@@ -1772,8 +1822,8 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
         <div
           className={`fixed pointer-events-none z-50 rounded px-1.5 py-1 border shadow-lg ${
             touchDraggedSchedule.category === 'hotel' 
-              ? 'bg-blue-100 border-blue-300' 
-              : 'bg-orange-100 border-orange-300'
+              ? 'bg-blue-100 dark:bg-blue-500/20 border-blue-300' 
+              : 'bg-orange-100 dark:bg-orange-500/20 border-orange-300 dark:border-orange-400/50'
           }`}
           style={{
             left: `${touchDragPosition.x}px`,
@@ -1784,15 +1834,15 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
         >
           <div className={`font-medium text-xs whitespace-nowrap overflow-hidden text-ellipsis ${
             touchDraggedSchedule.category === 'hotel' 
-              ? 'text-blue-900' 
-              : 'text-orange-900'
+              ? 'text-blue-900 dark:text-blue-200' 
+              : 'text-orange-900 dark:text-orange-200'
           }`}>
             {touchDraggedSchedule.location}
           </div>
           <div className={`text-xs ${
             touchDraggedSchedule.category === 'hotel' 
-              ? 'text-blue-700' 
-              : 'text-orange-700'
+              ? 'text-blue-700 dark:text-blue-300' 
+              : 'text-orange-700 dark:text-orange-300'
           }`}>
             {getTimeWithAMPM(touchDraggedSchedule.timeFrom)}
           </div>
@@ -1802,7 +1852,7 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
       {/* Global Dropdown - rendered at root level */}
       {addMenuOpen && menuPosition && (
         <div 
-          className="fixed bg-white border border-gray-300 rounded-lg shadow-lg z-[9999] min-w-32 w-fit max-w-40"
+          className="fixed bg-white dark:bg-[#1a2748] border border-gray-300 dark:border-[#3a4f7d] rounded-lg shadow-lg z-[9999] min-w-32 w-fit max-w-40"
           style={{ 
             top: menuPosition.top, 
             left: menuPosition.left, 
@@ -1820,12 +1870,12 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
         >
           {CATEGORIES.map((cat, idx) => {
             const hoverBg: Record<string, string> = {
-              transportation: 'hover:bg-orange-50',
-              hotel: 'hover:bg-blue-50',
-              food: 'hover:bg-green-50',
-              shopping: 'hover:bg-pink-50',
-              attraction: 'hover:bg-purple-50',
-              other: 'hover:bg-gray-50',
+              transportation: 'hover:bg-orange-50 dark:hover:bg-orange-500/10',
+              hotel: 'hover:bg-blue-50 dark:hover:bg-blue-500/10',
+              food: 'hover:bg-green-50 dark:hover:bg-green-500/10',
+              shopping: 'hover:bg-pink-50 dark:hover:bg-pink-500/10',
+              attraction: 'hover:bg-purple-50 dark:hover:bg-[#241d4d]',
+              other: 'hover:bg-gray-50 dark:hover:bg-[#0e1730]',
             };
             return (
               <button
@@ -1834,9 +1884,9 @@ export function Homepage({ currentTrip, onUpdateTrip, onShareTrip }: HomepagePro
                   openAddScheduleModal(addMenuOpen, cat.id as 'hotel' | 'transportation' | 'food' | 'shopping' | 'attraction' | 'other');
                   setAddMenuOpen(null);
                 }}
-                className={`block w-full text-left px-4 py-2 text-sm text-gray-700 transition-colors ${
+                className={`block w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-[#d3dbf0] transition-colors ${
                   idx === 0 ? 'rounded-t-lg' : idx === CATEGORIES.length - 1 ? 'rounded-b-lg' : ''
-                } ${hoverBg[cat.id] || 'hover:bg-gray-50'}`}
+                } ${hoverBg[cat.id] || 'hover:bg-gray-50 dark:hover:bg-[#0e1730]'}`}
                 style={{
                   borderBottom: idx < CATEGORIES.length - 1 ? '1px solid #e5e7eb' : 'none'
                 }}
