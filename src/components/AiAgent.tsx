@@ -5,6 +5,7 @@ import { auth } from '../utils/firebase';
 import { scheduleStorage, generateId, expenseStorage, shoppingStorage, travelInfoStorage } from '../utils/storage';
 import { callAi, loadOwnKey, saveOwnKey, clearOwnKey, AiError } from '../utils/aiClient';
 import { useTranslation } from '../utils/i18n';
+import { useOnlineStatus } from '../utils/useOnlineStatus';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -245,6 +246,7 @@ export function renderText(text: string) {
 
 export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
   const { t } = useTranslation();
+  const online = useOnlineStatus();
   const [open, setOpen] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [keyInput, setKeyInput] = useState('');
@@ -337,7 +339,7 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
 
   const send = async (overrideText?: string) => {
     const text = (overrideText ?? input).trim();
-    if (!text || loading || !currentTrip) return;
+    if (!text || loading || !currentTrip || !online) return;
 
     const userMsg: Message = { role: 'user', text: text.replace(/^\[(ADD|BOOK)\]\s*/i, '') };
     // Sending a new message discards any open proposal — record that it was
@@ -574,7 +576,7 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
                       <button
                         key={action}
                         onClick={() => send(t(action))}
-                        disabled={loading}
+                        disabled={loading || !online}
                         className="px-3 py-1.5 bg-purple-50 dark:bg-[#241d4d] hover:bg-purple-100 dark:hover:bg-[#2e2560] border border-purple-200 dark:border-purple-400/35 rounded-full text-xs text-purple-700 dark:text-purple-300 font-medium transition-colors disabled:opacity-50"
                       >
                         {t(action)}
@@ -601,7 +603,7 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
                       <button
                         key={ci}
                         onClick={() => selectChoice(choice.label, choice.tag)}
-                        disabled={loading}
+                        disabled={loading || !online}
                         className="flex items-center gap-2 px-3 py-2 bg-purple-50 dark:bg-[#241d4d] hover:bg-purple-100 dark:hover:bg-[#2e2560] border border-purple-200 dark:border-purple-400/35 rounded-xl text-xs text-purple-700 dark:text-purple-300 font-medium text-left transition-colors disabled:opacity-50"
                       >
                         {choice.tag === 'ADD' && <Plus className="w-3.5 h-3.5 flex-shrink-0" />}
@@ -712,14 +714,15 @@ export function AiAgent({ currentTrip, onScheduleAdded }: AiAgentProps) {
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={onKeyDown}
-              placeholder={currentTrip ? 'Ask for suggestions...' : 'Select a trip first'}
-              disabled={!currentTrip || loading}
+              placeholder={!online ? t('You are offline') : currentTrip ? 'Ask for suggestions...' : 'Select a trip first'}
+              disabled={!currentTrip || loading || !online}
               className="flex-1 resize-none px-3 py-2 text-xs border border-gray-300 dark:border-[#3a4f7d] rounded-xl focus:ring-2 focus:ring-purple-400 focus:border-transparent disabled:bg-gray-50 dark:disabled:bg-[#0e1730] disabled:text-gray-400 dark:disabled:text-[#7e8fb8]"
               style={{ maxHeight: '80px' }}
             />
             <button
               onClick={() => send()}
-              disabled={!input.trim() || loading || !currentTrip}
+              disabled={!input.trim() || loading || !currentTrip || !online}
+              title={!online ? t('You are offline') : undefined}
               className="p-2 bg-purple-500 text-white rounded-xl hover:bg-purple-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex-shrink-0"
             >
               <Send className="w-4 h-4" />

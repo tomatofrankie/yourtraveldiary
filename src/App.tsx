@@ -15,6 +15,7 @@ import { TravelInfo } from './components/TravelInfo';
 import { LoginPage, isAuthenticated, logout } from './components/LoginPage';
 import { TripSharingModal } from './components/TripSharingModal';
 import InstallPrompt from './components/InstallPrompt';
+import { OfflineBanner } from './components/OfflineBanner';
 import { AiAgent } from './components/AiAgent';
 import { ThemeToggle } from './components/ThemeToggle';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
@@ -1144,6 +1145,7 @@ Return ONLY this JSON, no markdown, no explanation:
           </div>
           <p className="text-sm text-gray-500 dark:text-[#97a6c9]">{t('Loading your diary...')}</p>
         </div>
+        <OfflineBanner />
       </div>
     );
   }
@@ -1152,7 +1154,7 @@ Return ONLY this JSON, no markdown, no explanation:
   // reached via its Start free / Sign in calls to action.
   if (!loggedIn) {
     if (showLogin) {
-      return <LoginPage onLogin={() => setLoggedIn(true)} onBack={() => setShowLogin(false)} initialMode={loginInitialMode} />;
+      return (<><LoginPage onLogin={() => setLoggedIn(true)} onBack={() => setShowLogin(false)} initialMode={loginInitialMode} /><OfflineBanner /></>);
     }
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-[#0e1730] flex flex-col">
@@ -1160,6 +1162,7 @@ Return ONLY this JSON, no markdown, no explanation:
           <PublicLandingPage onStartFree={() => { setLoginInitialMode('signup'); setShowLogin(true); }} onSignIn={() => { setLoginInitialMode('login'); setShowLogin(true); }} language={selectedLanguage} onSelectLanguage={handleSelectLanguage} />
         </main>
         <AppFooter />
+        <OfflineBanner />
       </div>
     );
   }
@@ -2000,6 +2003,7 @@ Return ONLY this JSON, no markdown, no explanation:
       )}
 
       <InstallPrompt />
+      <OfflineBanner />
       <AiAgent currentTrip={currentTrip} onScheduleAdded={() => setActiveTab('schedule')} />
 
       {/* Excel Import Loading Overlay */}

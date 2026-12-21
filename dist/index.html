@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 
     <!-- Primary SEO -->
-    <title>Your Travel Diary – Free Trip Planner, Expense Tracker & Travel Journal</title>
-    <meta name="description" content="Plan trips, track travel expenses, manage packing lists, and store hotel & flight info – all free, no account needed. The best travel diary app for iPhone and Android." />
+    <title>Your Travel Diary 你的旅遊日記 – Free Trip Planner with Map & Expense Splitting</title>
+    <meta name="description" content="自由行，行程・地圖・分帳一個 app 搞掂。Plan your itinerary, see every place on a map, track and split expenses, and share trips with friends — free to start." />
     <meta name="keywords" content="free travel planner app, trip itinerary organiser, travel expense tracker, travel journal app, packing list app, travel diary, holiday planner, travel budget tracker" />
     <meta name="author" content="Your Travel Diary" />
     <meta name="robots" content="index, follow" />
@@ -18,16 +18,19 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://your-simple-travel-diary.netlify.app/" />
     <meta property="og:title" content="Your Travel Diary – Free Trip Planner & Travel Journal" />
-    <meta property="og:description" content="Plan trips, track expenses, manage packing lists, and store hotel & flight info – all free. Works offline on iPhone & Android." />
-    <meta property="og:image" content="https://your-simple-travel-diary.netlify.app/android-chrome-512x512.png" />
+    <meta property="og:description" content="自由行，行程・地圖・分帳一個 app 搞掂。Itinerary, map pins with route line, expense splitting and trip sharing — free to start." />
+    <meta property="og:image" content="https://your-simple-travel-diary.netlify.app/landing/og-landing.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta property="og:site_name" content="Your Travel Diary" />
-    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale" content="zh_HK" />
+    <meta property="og:locale:alternate" content="en_US" />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Your Travel Diary – Free Trip Planner & Travel Journal" />
-    <meta name="twitter:description" content="Plan trips, track expenses, manage packing lists, and store hotel & flight info – all free. Works offline on iPhone & Android." />
-    <meta name="twitter:image" content="https://your-simple-travel-diary.netlify.app/android-chrome-512x512.png" />
+    <meta name="twitter:description" content="自由行，行程・地圖・分帳一個 app 搞掂。Itinerary, map pins with route line, expense splitting and trip sharing — free to start." />
+    <meta name="twitter:image" content="https://your-simple-travel-diary.netlify.app/landing/og-landing.jpg" />
 
     <!-- Favicons & PWA -->
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -35,6 +38,27 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#9333ea" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Travel Diary" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- Night mode: apply saved/device theme before first paint (no flash).
+         Keep in sync with src/utils/theme.ts. -->
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('themeMode');
+          var dark = mode === 'dark' || (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+            document.documentElement.style.backgroundColor = '#0e1730';
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#0e1730');
+          }
+        } catch (e) { /* storage/media unavailable: light default */ }
+      })();
+    </script>
 
     <!-- JSON-LD: WebApplication -->
     <script type="application/ld+json">
@@ -48,6 +72,7 @@
       "operatingSystem": "Web, iOS, Android",
       "featureList": [
         "Trip itinerary planner",
+        "Map view with numbered pins, route line and day filter",
         "Travel expense tracker with multi-currency support",
         "Packing and shopping list",
         "Hotel, flight and restaurant info storage",
@@ -59,11 +84,6 @@
         "@type": "Offer",
         "price": "0",
         "priceCurrency": "USD"
-      },
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": "4.8",
-        "reviewCount": "120"
       }
     }
     </script>
@@ -102,11 +122,11 @@
       ]
     }
     </script>
-    <script type="module" crossorigin src="/assets/index-C5UWp6Ni.js"></script>
-    <link rel="modulepreload" crossorigin href="/assets/ui-CiWfY3Dd.js">
-    <link rel="modulepreload" crossorigin href="/assets/react-vendor-DJ_wtgZI.js">
-    <link rel="modulepreload" crossorigin href="/assets/firebase-RvY3bvqT.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-Di5Y3rBU.css">
+    <script type="module" crossorigin src="/assets/index-gwT_DXBh.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/ui-DxKYFHKJ.js">
+    <link rel="modulepreload" crossorigin href="/assets/react-vendor-BkqJaq28.js">
+    <link rel="modulepreload" crossorigin href="/assets/firebase-CGYz7klw.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-DW9zo7w0.css">
   </head>
   <body>
     <div id="root"></div>
