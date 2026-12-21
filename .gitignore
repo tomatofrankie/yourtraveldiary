@@ -12,3 +12,8 @@ USAGE_EXAMPLES.md
 
 # Local Netlify folder
 .netlify
+
+# Build output
+dist/
+.DS_Store
+
