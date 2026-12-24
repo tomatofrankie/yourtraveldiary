@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Plane, MapPin, CalendarDays, Wallet, Sparkles, Share2, ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { useTranslation } from '../utils/i18n';
 import { ThemeIconButton } from './ThemeToggle';
+import { ShareAppButton } from './ShareAppButton';
 
 interface PublicLandingPageProps {
   onStartFree: () => void;
@@ -146,6 +147,7 @@ export function PublicLandingPage({ onStartFree, onSignIn, language, onSelectLan
             <span className="font-bold truncate">{t('Your Travel Diary')}</span>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
+            <ShareAppButton variant="icon" />
             <ThemeIconButton />
             {/* Language picker — same options/persistence as signed-in switcher */}
             <div
@@ -398,12 +400,15 @@ export function PublicLandingPage({ onStartFree, onSignIn, language, onSelectLan
         <div className="max-w-6xl mx-auto px-4 py-14 text-center">
           <h2 className="text-2xl sm:text-3xl font-bold mb-3">{t('Ready to plan your next trip?')}</h2>
           <p className="text-[#1e1b4b]/75 dark:text-[#d3dbf0]/85 mb-8">{t('Create a free account and start your first itinerary in minutes.')}</p>
-          <button
-            onClick={onStartFree}
-            className="px-5 py-2.5 sm:px-8 sm:py-3 bg-[#6d5df6] text-white text-sm sm:text-base font-bold rounded-full hover:bg-[#5a4ae0] transition-colors inline-flex items-center gap-2 whitespace-nowrap shadow-sm"
-          >
-            {t('Start free')} <ArrowRight className="w-4 h-4" />
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+            <button
+              onClick={onStartFree}
+              className="px-5 py-2.5 sm:px-8 sm:py-3 bg-[#6d5df6] text-white text-sm sm:text-base font-bold rounded-full hover:bg-[#5a4ae0] transition-colors inline-flex items-center gap-2 whitespace-nowrap shadow-sm"
+            >
+              {t('Start free')} <ArrowRight className="w-4 h-4" />
+            </button>
+            <ShareAppButton variant="cta" />
+          </div>
           <p className="mt-5 text-sm text-[#1e1b4b]/70 dark:text-[#d3dbf0]/80">
             {t('Already have an account?')}{' '}
             <button onClick={onSignIn} className="underline font-semibold text-[#1e1b4b] dark:text-white hover:text-[#5a4ae0] dark:hover:text-purple-200">

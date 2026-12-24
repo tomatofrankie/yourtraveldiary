@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { Plane, Calendar, DollarSign, ShoppingBag, Info, Plus, ChevronDown, X, Download, Upload, Share2, RefreshCw, LogOut, FileSpreadsheet, Users, Menu, Settings, Globe, Lock, Eye, EyeOff, Instagram } from 'lucide-react';
+import { Plane, Calendar, DollarSign, ShoppingBag, Info, Plus, ChevronDown, X, Download, Upload, ArrowUpDown, RefreshCw, LogOut, FileSpreadsheet, Users, Menu, Settings, Globe, Lock, Eye, EyeOff, Instagram } from 'lucide-react';
 import { CalendarPicker } from './components/CalendarPicker';
 import { Trip, DestinationSegment, ScheduleItem, Expense, TravelInfo as TravelInfoType } from './types';
 import { tripStorage, scheduleStorage, expenseStorage, shoppingStorage, travelInfoStorage, generateId, syncFromFirestore, clearUserSessionData } from './utils/storage';
@@ -18,6 +18,7 @@ import InstallPrompt from './components/InstallPrompt';
 import { OfflineBanner } from './components/OfflineBanner';
 import { AiAgent } from './components/AiAgent';
 import { ThemeToggle } from './components/ThemeToggle';
+import { ShareAppButton } from './components/ShareAppButton';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { useCalendarNavigation } from './utils/calendarNavigation';
 import { useTranslation, resolveInitialLanguage } from './utils/i18n';
@@ -1194,7 +1195,10 @@ Return ONLY this JSON, no markdown, no explanation:
                 <p className="text-sm font-semibold text-gray-800 dark:text-[#e6ebfb] truncate">{currentUserLabel}</p>
               </div>
 
-              {/* Settings Dropdown (Appearance + Logout + Sync + Share) */}
+              {/* Share the app — visible in the header, not buried in Settings */}
+              <ShareAppButton variant="header" />
+
+              {/* Settings Dropdown (Appearance + Logout + Sync + Import/Export) */}
               <div className="relative" ref={settingsDropdownRef}>
                 <button
                   onClick={(e) => {
@@ -1253,7 +1257,7 @@ Return ONLY this JSON, no markdown, no explanation:
                       <span className="text-sm text-gray-700 dark:text-[#d3dbf0]">{syncing ? 'Syncing...' : 'Sync'}</span>
                     </button>
 
-                    {/* Share submenu trigger */}
+                    {/* Import / Export submenu trigger */}
                     <div className="relative" ref={shareSelectorRef}>
                       <button
                         onClick={(e) => {
@@ -1262,8 +1266,8 @@ Return ONLY this JSON, no markdown, no explanation:
                         }}
                         className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-50 dark:hover:bg-[#0e1730]"
                       >
-                        <Share2 className="w-4 h-4 text-gray-600 dark:text-[#b4c0de]" />
-                        <span className="text-sm text-gray-700 dark:text-[#d3dbf0] flex-1">{t('Share')}</span>
+                        <ArrowUpDown className="w-4 h-4 text-gray-600 dark:text-[#b4c0de]" />
+                        <span className="text-sm text-gray-700 dark:text-[#d3dbf0] flex-1">{t('Import / Export')}</span>
                         <ChevronDown className="w-3 h-3 text-gray-400 dark:text-[#7e8fb8]" />
                       </button>
 
@@ -1453,8 +1457,9 @@ Return ONLY this JSON, no markdown, no explanation:
               </button>
             </div>
 
-            {/* Mobile Menu Button */}
+            {/* Mobile: share + menu buttons */}
             <div className="sm:hidden flex items-center gap-2">
+              <ShareAppButton variant="headerIcon" />
               <button
                 onClick={() => setMobileMenuOpen(true)}
                 className="flex items-center justify-center w-10 h-10 bg-gray-100 dark:bg-[#22315a] rounded-lg"
